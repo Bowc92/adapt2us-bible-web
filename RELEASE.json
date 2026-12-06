@@ -1,5 +1,5 @@
 {
-  "release": "public-full-ui-r14-sanctuary",
+  "release": "public-full-ui-r15-linked-workspace",
   "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
@@ -7,5 +7,5 @@
   "studyDataNote": "All 1390 licensed commentary, concordance and interlinear files matched the private distribution Git blob hashes at public commit d61977090f5e936ae9a41b38c48c3d09e7bd1460. Source coverage restored; runtime validation and live deployment remain pending.",
   "nativeBuildsVerified": false,
   "studyDataSourceCommit": "d61977090f5e936ae9a41b38c48c3d09e7bd1460",
-  "uiNote": "Sanctuary visual system, editorial home, action tiles, daily Scripture card, appearance chooser, verse stepping and visible release check. Live publication and browser tests pending."
+  "uiNote": "Categorized verse actions, pinned tools, adjustable linked reader, tabbed study resources. Source synchronization only until deployment and browser gates pass."
 }
