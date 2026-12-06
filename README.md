@@ -20,3 +20,6 @@ Open `assets/studio.html` from the Bible header, Search, or a chapter. Independe
 
 ## Creative Studio R5
 Actual upstream Perfect Freehand 1.2.3 MIT source, full chapter page creation, object editing/duplication, encrypted local backup, optional user-provided HTTPS PocketBase snapshot service. Server code is in the private repository and is not deployed. Multi-step studio operations disable the main workspace to prevent concurrent editing during transfers and restores. See `src/vendor/perfect-freehand/UPSTREAM.json` and `assets/STUDIO-NOTICE.txt`. PDF import, complete public original-language corpus, native versions and real device testing remain pending.
+
+## Sermon & Fellowship
+Open Church from the header. Explicit microphone consent, browser speech recognition or optional loopback-only local Whisper, verified WEB references, extractive teaching excerpts and dated private journal entries, optional approved church room chat and sharing. Browser capture stops when hidden; local Whisper requires separate setup. Church rooms require a separately deployed PocketBase server. No audio is published or shared automatically.
