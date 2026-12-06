@@ -42,6 +42,7 @@ export async function loadBook(slug) {
     return r.json();
   });
   bookCache.set(slug, promise);
+  promise.catch(() => { if (bookCache.get(slug) === promise) bookCache.delete(slug); });
   return promise;
 }
 
@@ -64,25 +65,65 @@ export async function loadAll(onProgress = () => {}) {
   return out;
 }
 
-/** Plain substring search over the whole corpus. `books` comes from loadAll(). */
-export function searchCorpus(books, query, limit = 60) {
-  const q = String(query ?? '').trim().toLowerCase();
-  if (q.length < 2) return [];
-  const words = q.split(/\s+/).filter(w => w.length > 1);
-  const results = [];
-  for (const book of books) {
-    for (let c = 0; c < book.chapters.length; c++) {
-      const chapter = book.chapters[c];
-      for (let v = 0; v < chapter.length; v++) {
-        const text = chapter[v];
-        if (text === null) continue; // verse omitted in the critical text
-        const lower = text.toLowerCase();
-        if (!lower.includes(words[0])) continue;
-        if (words.length > 1 && !words.every(w => lower.includes(w))) continue;
-        results.push({slug: book.slug, book: book.name, chapter: c + 1, verse: v + 1, text});
-        if (results.length >= limit) return results;
+/** Search mode is explicit: exact phrase, all whole words, or wildcard. */
+export function makeSearchMatcher(query,mode='all'){
+  const q=String(query??'').normalize('NFC').trim();
+  if(q.length<2||q.length>160)return ()=>false;
+  const escape=s=>s.replace(/[.*+?^\${}()|[\]\\]/g,'\\$&');
+  const boundary='[\\p{L}\\p{N}]';
+  const term=s=>new RegExp('(?<!'+boundary+')'+escape(s)+'(?!'+boundary+')','iu');
+  if(mode==='phrase'){
+    const pattern=q.split(/\s+/).map(escape).join('\\s+');
+    const re=new RegExp('(?<!'+boundary+')'+pattern+'(?!'+boundary+')','iu');
+    return t=>re.test(t.normalize('NFC'));
+  }
+  if(mode==='wildcard'){
+    const terms=q.split(/\s+/).slice(0,12);
+    if(terms.some(t=>!/[a-z0-9]/i.test(t)))return ()=>false;
+    const regexes=terms.map(t=>new RegExp('(?<!'+boundary+')'+t.split('*').map(p=>p.split('?').map(escape).join('[\\p{L}\\p{N}]')).join('[\\p{L}\\p{N}]*')+'(?!'+boundary+')','iu'));
+    return t=>regexes.every(r=>r.test(t.normalize('NFC')));
+  }
+  const terms=q.split(/\s+/).slice(0,12).map(term);
+  return t=>terms.every(r=>r.test(t.normalize('NFC')));
+}
+export function searchCorpus(books,query,limit=60,options={}){
+  const matches=makeSearchMatcher(query,options.mode??'all');
+  const result=[];
+  for(const book of books){
+    if(options.testament&&book.testament!==options.testament)continue;
+    for(let c=0;c<book.chapters.length;c++){
+      for(let v=0;v<book.chapters[c].length;v++){
+        const text=book.chapters[c][v];
+        if(typeof text!=='string'||!matches(text))continue;
+        result.push({slug:book.slug,book:book.name,chapter:c+1,verse:v+1,text});
+        if(result.length>=limit)return result;
       }
     }
   }
-  return results;
+  return result;
+}
+
+export async function loadEditionBook(slug,edition='web'){
+  if(!/^[a-z0-9]+$/.test(slug)||!['web','bsb'].includes(edition)) throw Error('Unknown edition or book');
+  if(edition==='web') return loadBook(slug);
+  const key=edition+':'+slug;
+  if(bookCache.has(key))return bookCache.get(key);
+  const promise=fetch('data/corpus/'+edition+'/'+slug+'.json').then(r=>{if(!r.ok)throw Error('Edition unavailable');return r.json();});
+  bookCache.set(key,promise);promise.catch(()=>{if(bookCache.get(key)===promise)bookCache.delete(key);});return promise;
+}
+export async function loadEdition(edition,onProgress=()=>{}){
+  if(edition==='web')return loadAll(onProgress);
+  const index=await loadIndex(),out=[];let n=0;
+  for(const b of index.books){out.push(await loadEditionBook(b.slug,edition));onProgress(++n/index.books.length);}
+  return out;
+}
+export function identifierOccurrences(books,id,limit=200){
+  if(!/^[GH][1-9][0-9]{0,4}$/.test(id))return [];
+  const out=[];
+  for(const {slug,entries} of books)for(const [key,words] of Object.entries(entries)){
+    if(!/^\d+\.\d+$/.test(key)||!Array.isArray(words))continue;
+    const count=words.filter(w=>Array.isArray(w)&&w[0]===id).length;
+    if(count){const [chapter,verse]=key.split('.').map(Number);out.push({slug,chapter,verse,count});if(out.length>=limit)return out;}
+  }
+  return out;
 }

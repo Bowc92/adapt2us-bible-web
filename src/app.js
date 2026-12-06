@@ -15,6 +15,7 @@ let corpusIndex = null;
 let current = {slug: null, chapter: null, verses: []};
 let searchState = {query: '', results: [], loading: false};
 let speaking = null;
+let toastTimer;
 
 /* ---------------------------------------------------------------- boot */
 
@@ -25,7 +26,7 @@ applyPrefs();
 // Offline install only works where the app is served from its own origin (the PWA build).
 // Single-file previews load Scripture from a public bundle and skip the service worker.
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !globalThis.__A2U_BUNDLE__) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
 }
 
 window.addEventListener('hashchange', route);
@@ -46,7 +47,6 @@ function applyPrefs() {
     theme === 'day' ? '#f7f9fc' : theme === 'sepia' ? '#f5ecdb' : '#071634');
 }
 
-let toastTimer;
 function toast(message, ms = 2600) {
   const el = $('#toast');
   el.textContent = message;
@@ -60,7 +60,7 @@ function toast(message, ms = 2600) {
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, queryString] = raw.split('?');
-  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = path.split('/').filter(Boolean).map(p=>{try{return decodeURIComponent(p);}catch{return p;}});
   const query = Object.fromEntries(new URLSearchParams(queryString ?? ''));
   return {name: parts[0] ?? 'home', parts: parts.slice(1), query};
 }
@@ -291,8 +291,9 @@ async function renderReader(r) {
   document.getElementById('listen-chapter').addEventListener('click', () => speakChapter(0));
 
   if (r.query.listen === '1') speakChapter(0);
-  if (state.lastRead?.verse) {
-    const target = document.querySelector(`.v[data-v="${state.lastRead.verse}"]`);
+  const requested=Number(r.query.v)||state.lastRead?.verse;
+  if (Number.isSafeInteger(requested)&&requested>0) {
+    const target = document.querySelector(`.v[data-v="${requested}"]`);
     target?.scrollIntoView({block: 'center'});
   }
 }
@@ -485,11 +486,17 @@ function renderSearch(r) {
       <button class="btn primary" type="submit">Search</button>
       <button class="btn ghost" type="button" id="speak-search" aria-label="Speak a reference">🎙 Speak</button>
     </form>
+    <div class="row" style="margin-bottom:10px">
+      <span class="small muted">World English Bible</span>
+      <label>Match <select id="search-mode"><option value="all">All words</option><option value="phrase">Exact phrase</option><option value="wildcard">Wildcard (* or ?)</option></select></label>
+      <label>Testament <select id="search-testament"><option value="">Both</option><option value="OT">Old Testament</option><option value="NT">New Testament</option></select></label>
+    </div>
     <p class="muted small">Type a word or phrase, or jump to a reference like <strong>first john 4:8</strong>.</p>
     <div id="results"></div>`;
 
   const input = document.getElementById('q');
   const form = document.getElementById('search-form');
+  for(const id of ['search-mode','search-testament']) document.getElementById(id).addEventListener('change',()=>runSearch(input.value,true));
   form.addEventListener('submit', ev => {
     ev.preventDefault();
     runSearch(input.value);
@@ -508,8 +515,7 @@ function renderSearch(r) {
       runSearch(said, true);
     };
     rec.onerror = () => toast('Could not hear that. Type it instead.');
-    rec.start();
-    toast('Listening…');
+    try{rec.start();toast('Listening…');}catch{toast('Voice search could not start. Type your search instead.');}
   });
   // Search as you type, debounced so a full corpus scan does not run on every key.
   let searchTimer = null;
@@ -517,21 +523,27 @@ function renderSearch(r) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => runSearch(input.value, true), 350);
   });
-  if (searchState.query) runSearch(searchState.query, true);
-  else if (r.query.q) { input.value = r.query.q; runSearch(r.query.q, true); }
+  if (r.query.q) { input.value = r.query.q; runSearch(r.query.q, true); }
+  else if (searchState.query) runSearch(searchState.query, true);
   else input.focus();
 }
 
+let searchGeneration=0;
 async function runSearch(rawQuery, keep = false) {
+  const generation=++searchGeneration;
   const query = String(rawQuery ?? '').trim();
-  if (!query) return;
+  if (!query) {searchState.query='';const el=document.getElementById('results');if(el)el.innerHTML='';return;}
   searchState.query = query;
   const out = document.getElementById('results');
   if (!out) return;
+  const active=()=>generation===searchGeneration&&out.isConnected;
+  const edition='web';
+  const mode=document.getElementById('search-mode')?.value??'all';
+  const testament=document.getElementById('search-testament')?.value??'';
 
   const ref = parseReference(query);
   const refHtml = ref
-    ? `<a class="card" href="#/read/${ref.slug}/${ref.chapter}" style="display:block;text-decoration:none;color:inherit;margin-bottom:14px">
+    ? `<a class="card" href="#/read/${ref.slug}/${ref.chapter}${ref.verse?'?v='+ref.verse:''}" style="display:block;text-decoration:none;color:inherit;margin-bottom:14px">
         <p class="eyebrow">Go to passage</p><h2 style="margin:0">${esc(ref.label)}</h2>
         ${ref.exact ? '' : '<p class="muted small" style="margin:6px 0 0">Closest match to what you typed.</p>'}
       </a>`
@@ -541,28 +553,26 @@ async function runSearch(rawQuery, keep = false) {
 
   if (query.length < 2) return;
   try {
-    const books = await loadAll(p => {
-      const el = document.getElementById('search-status');
-      if (el) el.textContent = `Loading Scripture… ${Math.round(p * 100)}%`;
-    });
-    const results = searchCorpus(books, query, 60);
+    const books=await loadAll(p=>{const el=out.querySelector('#search-status');if(active()&&el)el.textContent='Loading WEB… '+Math.round(p*100)+'%';});
+    if(!active())return;
+    const results=searchCorpus(books,query,60,{mode,testament}).map(r=>({...r,edition}));
     searchState.results = results;
     const status = document.getElementById('search-status');
-    if (status) status.textContent = results.length ? `${results.length}${results.length === 60 ? '+' : ''} verses` : 'No verses matched.';
+    if (status) status.textContent = results.length ? `${results.length}${results.length >= 60 ? '+' : ''} verses` : 'No verses matched.';
     out.insertAdjacentHTML('beforeend', `<div class="list">${results.map(res => `
-      <button class="result" data-goto="${res.slug}/${res.chapter}/${res.verse}">
-        <span class="ref-line">${esc(formatReference(res))}</span>
-        <span class="snippet">${highlightMatch(res.text, query)}</span>
+      <button class="result" data-goto="${res.slug}/${res.chapter}/${res.verse}/${res.edition}">
+        <span class="ref-line">${esc(formatReference(res))} · ${esc(res.edition.toUpperCase())}</span>
+        <span class="snippet">${esc(res.text)}</span>
       </button>`).join('')}</div>`);
     out.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => {
-      const [slug, chapter, verse] = b.dataset.goto.split('/');
-      location.hash = `#/read/${slug}/${chapter}`;
+      const [slug, chapter, verse, edition] = b.dataset.goto.split('/');
+      location.hash = `#/read/${slug}/${chapter}?v=${verse}`;
       state.lastRead = {slug, chapter: Number(chapter), verse: Number(verse)};
       persist();
     }));
   } catch (err) {
-    const status = document.getElementById('search-status');
-    if (status) status.textContent = `Search unavailable: ${err.message}`;
+    const status = out.querySelector('#search-status');
+    if (active()&&status) status.textContent = `Search unavailable: ${err.message}`;
   }
 }
 
