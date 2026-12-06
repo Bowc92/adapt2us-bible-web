@@ -79,8 +79,10 @@
   <a href="#/more" data-tab="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span>More</span></a>
 </nav>
 
+<aside id="workspace-dock" hidden aria-labelledby="workspace-title"><div class="workspace-head"><strong id="workspace-title">Workspace</strong><button class="btn" id="workspace-close">Back to Bible</button></div><iframe id="workspace-frame" title="Bible workspace" allow="microphone"></iframe></aside>
 <div id="sheet" class="sheet" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="src/app.js"></script>
+<script type="module" src="src/workspace.js"></script>
 </body>
 </html>
