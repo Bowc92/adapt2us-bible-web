@@ -1,3 +1,4 @@
+import {mountLibraryHub} from './library-hub.js';
 import {wordPreview,referencePreview,bindAutoScroll,strongNumber} from './context-study.js';
 import {mountReaderInk,renderCreativeJournal} from './reader-ink.js';
 import {renderMarkJournal,journalSections,notesInSection} from './journal-marks.js';
@@ -164,7 +165,7 @@ function greeting() {
 async function renderHome() {
   const last = state.lastRead;
   const continueCard = last
-    ? `<a class="card" href="#/read/${last.slug}/${last.chapter}" style="display:block;text-decoration:none;color:inherit">
+    ? `<a class="card" href="#/read/${last.slug}/${last.chapter}${last.verse?'?v='+last.verse:''}" style="display:block;text-decoration:none;color:inherit">
         <p class="eyebrow">Continue reading</p>
         <h2 style="margin:0">${esc(bookName(last.slug))} ${last.chapter}</h2>
         <p class="muted small" style="margin:6px 0 0">${last.verse ? `Last at verse ${last.verse}` : 'Pick up where you left off'}</p>
@@ -205,7 +206,7 @@ async function renderHome() {
           <strong>My Journal</strong>
           <small>Notes tied to verses</small>
         </a>
-      </div>
+      </div><section class="library-hub" id="library-hub"><p class="muted">Loading your Bible shelf…</p></section>
     </section>
     <aside class="aside">
       <div class="panel" id="votd">
@@ -223,6 +224,7 @@ async function renderHome() {
       </div>
     </aside>`;
 
+  mountLibraryHub(document.getElementById('library-hub'),last);
   try {
     corpusIndex ??= await loadIndex();
     const {slug, chapter, verse} = verseOfTheDay(corpusIndex);

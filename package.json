@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/release.test.mjs tests/word-study.test.mjs tests/journal-sections.test.mjs tests/reader-ink.test.mjs",
+    "test": "node --test tests/release.test.mjs tests/word-study.test.mjs tests/journal-sections.test.mjs tests/reader-ink.test.mjs tests/context-study.test.mjs",
     "test:browser": "node tests/browser-smoke.mjs",
     "test:data": "node build/validate-study.mjs && node build/validate-interlinear.mjs"
   }
