@@ -1,0 +1,12 @@
+{
+  "name": "Berean Standard Bible",
+  "license": "Public domain",
+  "licenseUrl": "https://berean.bible/licensing.htm",
+  "source": "https://github.com/scrollmapper/bible_databases/blob/59b18c5af5845728c275d5b7178ad0d024172b1f/formats/json/BSB.json",
+  "sourceBlob": "e827a29047a03ce583503242309939c544fa0b39",
+  "books": 66,
+  "verses": 31086,
+  "blank": 16,
+  "chapterLengthDifferences": 2,
+  "notice": "Source text retained unchanged; blank verses represented as null. Numbering is edition-specific."
+}
