@@ -7,12 +7,5 @@
   "sections": 4145,
   "singles": 696,
   "overview": 228,
-  "modifications": "Split by canonical book; 0:0 range ends normalized to single verse; chapter overviews retained as verse zero. Original text retained. Historical interpretation, not Scripture; numbering may differ from WEB.",
-  "publicCoverage": {
-    "status": "partial",
-    "verifiedTransferredBooks": [
-      "john"
-    ],
-    "note": "Source inventory counts above describe the private distribution, not coverage of this public release. Other book files are not certified here."
-  }
+  "modifications": "Split by canonical book; 0:0 range ends normalized to single verse; chapter overviews retained as verse zero. Original text retained. Historical interpretation, not Scripture; numbering may differ from WEB."
 }

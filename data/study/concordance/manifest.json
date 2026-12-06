@@ -10,12 +10,5 @@
   "addresses": 29126,
   "tokens": 419732,
   "skipped": 0,
-  "modifications": "Partitioned by book, normalized numbered keys, excluded malformed entries. Upstream contains only selected tags and English contextual glosses; not full original-language tokens or morphology. Versification not independently aligned.",
-  "publicCoverage": {
-    "status": "partial",
-    "verifiedTransferredBooks": [
-      "john"
-    ],
-    "note": "Source inventory counts above describe the private distribution, not coverage of this public release. Other book files are not certified here."
-  }
+  "modifications": "Partitioned by book, normalized numbered keys, excluded malformed entries. Upstream contains only selected tags and English contextual glosses; not full original-language tokens or morphology. Versification not independently aligned."
 }
