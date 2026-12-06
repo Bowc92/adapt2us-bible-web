@@ -1,0 +1,12 @@
+{
+  "source": "OpenBible.info",
+  "url": "https://www.openbible.info/labs/cross-references/",
+  "license": "Creative Commons Attribution",
+  "sourceBlob": "fbc9881188f0ff1980f7e76c0ff837eee81a08ab",
+  "upstream": "https://github.com/neuu-org/bible-crossrefs-dataset/blob/8aa012820f5881a787e87d71005a22f52844c4fb/data/00_raw/openbible/cross_references.txt",
+  "accepted": 343407,
+  "skipped": 202,
+  "retained": 309352,
+  "format": "[zero-based canonical book index,chapter,verse,votes,optional end book index,end chapter,end verse]",
+  "modifications": "Positive votes; WEB address checks; deduplication; top 20 per source verse; ranges retained. Versification not independently aligned."
+}
