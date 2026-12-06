@@ -1,12 +1,12 @@
 {
-  "release": "creative-studio-r5-2026-12-06",
+  "release": "church-r2-2026-12-06",
   "webBooks": 66,
   "bsbBooks": 66,
-  "creativeStudio": "assets/studio.html",
-  "perfectFreehand": "1.2.3",
-  "localEncryptedBackup": true,
-  "optionalServerTransferClient": true,
-  "serverDeployed": false,
-  "fullStudyPublished": false,
+  "studio": "assets/studio.html",
+  "church": "assets/sermon.html",
+  "foregroundSpeech": true,
+  "localWhisperRequiresRuntime": true,
+  "churchBackendDeployed": false,
+  "directP2P": false,
   "runtimeVerified": false
 }

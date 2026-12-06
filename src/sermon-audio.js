@@ -10,9 +10,9 @@ export class LocalWhisper{
  async start(onText,onError){
   if(!['localhost','127.0.0.1','[::1]'].includes(location.hostname))throw Error('Local Whisper requires the local Bible server');
   const ready=await fetch('/api/whisper/status',{cache:'no-store'});if(!ready.ok||!(await ready.json()).enabled)throw Error('Start the local Bible with --whisper and run whisper-server first.');
-  this.#stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
+  this.#stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});if(this.#abort.signal.aborted){this.stop();throw Error('Capture canceled');}
   try{
-   this.#ctx=new AudioContext();await this.#ctx.audioWorklet.addModule('../src/sermon-worklet.js');await this.#ctx.resume();
+   this.#ctx=new AudioContext();await this.#ctx.audioWorklet.addModule('../src/sermon-worklet.js');await this.#ctx.resume();if(this.#abort.signal.aborted){this.stop();throw Error('Capture canceled');}
    this.#node=new AudioWorkletNode(this.#ctx,'sermon-chunks');const source=this.#ctx.createMediaStreamSource(this.#stream),mute=this.#ctx.createGain();mute.gain.value=0;source.connect(this.#node);this.#node.connect(mute).connect(this.#ctx.destination);this.#active=true;
    this.#node.port.onmessage=e=>{if(!this.#active)return;if(this.#pending>=2){this.stop();onError(Error('Local transcription cannot keep up; capture stopped.'));return;}const samples=e.data,rate=this.#ctx.sampleRate;this.#pending++;this.#queue=this.#queue.then(async()=>{try{if(this.#abort.signal.aborted)return;const r=await fetch('/api/whisper',{method:'POST',headers:{'Content-Type':'audio/wav'},body:pcmWav(samples,rate),cache:'no-store',signal:this.#abort.signal});if(!r.ok)throw Error('Local Whisper request failed: '+r.status);const x=await r.json();if(this.#active&&typeof x.text==='string')onText(x.text.trim());}catch(e){if(!this.#abort.signal.aborted){this.stop();onError(e);}}finally{this.#pending--;}});};
   }catch(e){this.stop();throw e;}
