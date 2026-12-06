@@ -215,7 +215,7 @@ async function renderBSB(r){
  const book=await loadEditionBook(slug,'bsb'),verses=book.chapters[chapter-1];
  if(!verses)throw Error('Chapter not present in BSB');
  const body=verses.map((t,i)=>typeof t==='string'?'<p data-bsb="'+(i+1)+'"><sup>'+(i+1)+'</sup> '+esc(t)+'</p>':'').join('');
- view.innerHTML='<p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name)+' '+chapter+'</h1><div class="row"><a class="btn" href="#/read/'+slug+'/'+chapter+'">WEB translation</a><a class="btn" href="#/search">Search Scripture</a></div><article class="passage">'+body+'</article><div class="row">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous chapter</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next chapter</a>':'')+'</div><p class="small muted">Public-domain BSB. Verse numbering is edition-specific. WEB annotations and bookmarks are not copied to BSB.</p>';
+ view.innerHTML='<p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name)+' '+chapter+'</h1><div class="row"><a class="btn" href="#/read/'+slug+'/'+chapter+'">WEB translation</a><a class="btn" href="#/search">Search Scripture</a><a class="btn" href="assets/studio.html?slug='+slug+'&amp;chapter='+chapter+'&amp;edition=bsb">Journal this chapter</a></div><article class="passage">'+body+'</article><div class="row">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous chapter</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next chapter</a>':'')+'</div><p class="small muted">Public-domain BSB. Verse numbering is edition-specific. WEB annotations and bookmarks are not copied to BSB.</p>';
  const v=Number(r.query.v);if(Number.isSafeInteger(v)&&v>0)requestAnimationFrame(()=>view.querySelector('[data-bsb="'+v+'"]')?.scrollIntoView({block:'center'}));
 }
 
@@ -258,7 +258,7 @@ async function renderReader(r) {
         <h1 style="margin:0">${esc(book.name)} ${chapter}</h1>
       </div>
       <div class="reader-nav">
-        <a class="btn ghost" href="#/library/${slug}" aria-label="Choose chapter">Chapters</a><a class="btn ghost" href="#/edition/${slug}/${chapter}">BSB translation</a>
+        <a class="btn ghost" href="#/library/${slug}" aria-label="Choose chapter">Chapters</a><a class="btn ghost" href="#/edition/${slug}/${chapter}">BSB translation</a><a class="btn" href="assets/studio.html?slug=${slug}&amp;chapter=${chapter}&amp;edition=web">Journal this chapter</a>
       </div>
     </div>
     <p class="ref-line" style="margin:8px 0 18px">${chapter} of ${total}</p>
@@ -491,7 +491,7 @@ async function renderLibrary(r) {
 
 function renderSearch(r) {
   view.innerHTML = `
-    <h1>Search Scripture</h1>
+    <h1>Search Scripture</h1><p><a class="btn" href="assets/studio.html">Creative Bible Studio — write, draw and journal</a></p>
     <form id="search-form" class="row" style="margin-bottom:8px">
       <input type="search" id="q" name="q" placeholder="Try “living water” or John 3:16" value="${esc(searchState.query)}" autocomplete="off" aria-label="Search words or a reference">
       <button class="btn primary" type="submit">Search</button>
