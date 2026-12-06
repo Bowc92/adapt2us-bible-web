@@ -1,3 +1,4 @@
+import {StudioServer} from './studio-api.js';
 import {encryptStudio,decryptStudio} from './studio-crypto.js';
 import {getStroke} from './vendor/perfect-freehand/stroke.js';
 import {PAPERS,STICKERS,THEMES,uid,clone,fresh,validate,openDB,readState,writeState,planForBook,localDay,readingStreak,snapStroke} from './studio-model.js';
@@ -101,6 +102,21 @@ $('read-full').onclick=()=>{const p=page();if(p?.ref)location.href='../#/'+(bibl
 
 async function backupPass(title){return form(title,[{name:'pass',label:'Encryption passphrase (at least 12 characters)',type:'password',max:256,required:true}]);}
 function download(text,name){const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
+
+$('studio-sync').onclick=safe(async()=>{
+ const x=await form('Connect to your own PocketBase server',[{name:'origin',label:'HTTPS origin (no path)',type:'url',required:true,max:400},{name:'email',label:'Account email',type:'email',required:true,max:200},{name:'password',label:'Account password',type:'password',required:true,max:256}]);if(!x)return;
+ const server=new StudioServer(x.origin);
+ try{
+  if(!confirm('Connect to '+new URL(x.origin).origin+' using the account you entered? Studio data will not be sent until you choose Upload.'))return;
+  await server.login(x.email,x.password);x.password='';const remote=await server.inspect();
+  const op=await form('Remote studio revision '+remote.revision,[{name:'action',label:'Choose an action',options:[['upload','Replace remote with this device'],['restore','Replace this device with remote'],['delete','Delete remote backup']]}]);if(!op)return;
+  if(op.action==='delete'){if(!confirm('Delete the remote encrypted studio backup? Local pages will not change.'))return;await server.remove(remote.revision);status('Remote studio backup removed');return;}
+  const p=await backupPass(op.action==='upload'?'Encrypt before upload':'Decrypt remote backup');if(!p)return;
+  if(op.action==='upload'){if(!confirm('Replace the remote encrypted backup with this device?'))return;const env=await encryptStudio(validate(clone(state)),p.pass);await server.upload(remote.revision,env);status('Encrypted studio backup uploaded');}
+  else{if(!remote.envelope)throw Error('No remote studio backup');const next=validate(await decryptStudio(remote.envelope,p.pass));if(!confirm('Replace every local studio page? Export an independent backup first.'))return;await pending;if(failed)throw Error('Reload before restoring');next.revision=state.revision;state=next;selected=null;history.clear();save();render();}
+ }finally{x.password='';server.disconnect();}
+});
+
 $('export-encrypted').onclick=safe(async()=>{const x=await backupPass('Encrypt a private studio backup');if(!x)return;download(await encryptStudio(validate(clone(state)),x.pass),'adapt2us-studio.a2ustudio');status('Encrypted backup exported. Keep the passphrase separately.');});
 $('import-encrypted').onchange=safe(async()=>{const file=$('import-encrypted').files[0];$('import-encrypted').value='';if(!file||file.size>34000000)throw Error('Invalid encrypted backup size');const x=await backupPass('Decrypt studio backup');if(!x)return;const next=validate(await decryptStudio(await file.text(),x.pass));if(!confirm('Replace all studio pages and Bibles? Export the current copy first.'))return;await pending;if(failed)throw Error('Reload studio before restoring');next.revision=state.revision;state=next;selected=null;history.clear();save();render();});
 

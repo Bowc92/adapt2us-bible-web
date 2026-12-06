@@ -30,7 +30,9 @@ const str = v => typeof v === 'string';
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
 const clamp = (v, min, max, fallback) =>
   (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback);
-const id = v => (str(v) && v.length > 0 && v.length <= 100 ? v : null);
+const id = v => (str(v) && /^[A-Za-z0-9_-]{1,100}$/.test(v) ? v : null);
+const slugOK=v=>str(v)&&/^[a-z0-9]+$/.test(v);
+const addressNumber=v=>Number.isInteger(v)&&v>=1&&v<=200;
 
 /** Migrate + validate any stored or imported object into a usable state. Throws on junk. */
 export function normalize(raw) {
@@ -53,7 +55,7 @@ export function normalize(raw) {
     },
   };
 
-  if (isObj(raw.lastRead) && str(raw.lastRead.slug)) {
+  if (isObj(raw.lastRead) && slugOK(raw.lastRead.slug)) {
     state.lastRead = {
       slug: raw.lastRead.slug,
       chapter: Math.max(1, Math.round(clamp(raw.lastRead.chapter, 1, 200, 1))),
@@ -70,7 +72,7 @@ export function normalize(raw) {
 
   if (Array.isArray(raw.bookmarks)) {
     state.bookmarks = raw.bookmarks
-      .filter(b => isObj(b) && str(b.slug) && Number.isInteger(b.chapter) && Number.isInteger(b.verse))
+      .filter(b => isObj(b) && slugOK(b.slug) && addressNumber(b.chapter) && addressNumber(b.verse))
       .map(b => ({id: id(b.id) ?? cryptoId(), slug: b.slug, chapter: b.chapter, verse: b.verse,
         createdAt: str(b.createdAt) ? b.createdAt : new Date().toISOString()}))
       .slice(0, 2000);
@@ -83,7 +85,7 @@ export function normalize(raw) {
         id: id(n.id) ?? cryptoId(),
         title: str(n.title) ? n.title.slice(0, 200) : '',
         body: n.body.slice(0, 20000),
-        ref: isObj(n.ref) ? {slug: String(n.ref.slug ?? ''), chapter: Number(n.ref.chapter) || null,
+        ref: isObj(n.ref)&&slugOK(n.ref.slug)&&addressNumber(Number(n.ref.chapter))&&(n.ref.verse==null||addressNumber(Number(n.ref.verse))) ? {slug:n.ref.slug, chapter:Number(n.ref.chapter),
           verse: n.ref.verse == null ? null : Number(n.ref.verse), label: str(n.ref.label) ? n.ref.label : ''} : null,
         createdAt: str(n.createdAt) ? n.createdAt : new Date().toISOString(),
         updatedAt: str(n.updatedAt) ? n.updatedAt : new Date().toISOString(),
