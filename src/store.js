@@ -17,7 +17,7 @@ export const HIGHLIGHT_COLORS = [
 export function initial() {
   return {
     version: SCHEMA_VERSION,
-    prefs: {size: 21, lineHeight: 1.75, font: 'serif', theme: 'night', redLetter: false, margin:0, verseSpacing:0},
+    prefs: {size: 21, lineHeight: 1.75, font: 'serif', theme: 'sanctuary', redLetter: false, margin:0, verseSpacing:0},
     lastRead: null,               // {slug, chapter, verse}
     annotations: [],
     highlights: {},               // verseKey -> color id

@@ -44,7 +44,7 @@ if(globalThis.Capacitor?.isNativePlatform?.() || globalThis.__TAURI_INTERNALS__)
   setOfflineStatus('Preparing offline study…');
   window.addEventListener('load',async()=>{
     try{
-      const registration=await navigator.serviceWorker.register('sw.js');
+      const registration=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});registration.update().catch(()=>{});
       function check(){
         const worker=registration.active;
         if(worker?.state==='activated'&&!registration.installing&&!registration.waiting){setOfflineStatus('Offline resources installed');return;}
@@ -69,6 +69,8 @@ function persist() {
   if (!res.ok) toast(res.error, 6000);
 }
 
+document.getElementById('appearance-open')?.addEventListener('click',()=>{const d=document.getElementById('appearance-dialog');for(const b of d.querySelectorAll('[data-look]'))b.setAttribute('aria-pressed',String(b.dataset.look===state.prefs.theme));d.showModal();});
+document.getElementById('appearance-dialog')?.addEventListener('click',e=>{const b=e.target.closest('[data-look]');if(!b||!THEMES.includes(b.dataset.look))return;state.prefs.theme=b.dataset.look;applyPrefs();persist();for(const x of e.currentTarget.querySelectorAll('[data-look]'))x.setAttribute('aria-pressed',String(x===b));});
 function applyPrefs() {
   const {theme, font, size, lineHeight} = state.prefs;
   document.documentElement.style.setProperty('--reading-margin',String(state.prefs.margin??0)+'px');
@@ -163,81 +165,17 @@ function greeting() {
 }
 
 async function renderHome() {
-  const last = state.lastRead;
-  const continueCard = last
-    ? `<a class="card" href="#/read/${last.slug}/${last.chapter}${last.verse?'?v='+last.verse:''}" style="display:block;text-decoration:none;color:inherit">
-        <p class="eyebrow">Continue reading</p>
-        <h2 style="margin:0">${esc(bookName(last.slug))} ${last.chapter}</h2>
-        <p class="muted small" style="margin:6px 0 0">${last.verse ? `Last at verse ${last.verse}` : 'Pick up where you left off'}</p>
-      </a>`
-    : `<div class="card"><p class="eyebrow">Start here</p><h2 style="margin:0">The Gospel of John</h2>
-        <p class="muted small" style="margin:6px 0 14px">A good place to begin reading.</p>
-        <a class="btn primary" href="#/read/john/1">Open John 1</a></div>`;
-
-  view.className = 'grid';
-  view.innerHTML = `
-    <section>
-      <p class="eyebrow">${greeting()} · Personal edition</p>
-      <h1>Read. Understand. Reflect. Pray.</h1>
-      <p class="lede">Scripture unchanged. The reading experience adapts to you, on your own device, with or without a signal.</p>
-      <div class="stack" style="margin:0 0 16px">${continueCard}</div>
-      <div class="tiles">
-        <a class="tile" href="#/read">
-          <span class="chip live"><span class="dot"></span>Offline</span>
-          <span class="tile-icon">${icon.read}</span>
-          <strong>Read the Bible</strong>
-          <small>All 66 books, every chapter</small>
-        </a>
-        <a class="tile" href="#/read?listen=1">
-          <span class="chip">Audio</span>
-          <span class="tile-icon">${icon.listen}</span>
-          <strong>Listen</strong>
-          <small>Hear the passage read aloud</small>
-        </a>
-        <a class="tile" href="#/pray">
-          <span class="chip">${state.prayers.filter(p => !p.answered).length} open</span>
-          <span class="tile-icon">${icon.pray}</span>
-          <strong>Pray</strong>
-          <small>Your prayer list</small>
-        </a>
-        <a class="tile" href="#/journal">
-          <span class="chip">${state.notes.length} saved</span>
-          <span class="tile-icon">${icon.journal}</span>
-          <strong>My Journal</strong>
-          <small>Notes tied to verses</small>
-        </a>
-      </div><section class="library-hub" id="library-hub"><p class="muted">Loading your Bible shelf…</p></section>
-    </section>
-    <aside class="aside">
-      <div class="panel" id="votd">
-        <p class="eyebrow">Verse of the day</p>
-        <p class="muted small" style="margin:0">Loading…</p>
-      </div>
-      <div class="panel panel-quiet">
-        <p class="eyebrow">Your reading</p>
-        <div class="stack" style="gap:8px">
-          <div class="row" style="justify-content:space-between"><span class="muted small">Highlights</span><strong>${Object.keys(state.highlights).length}</strong></div>
-          <div class="row" style="justify-content:space-between"><span class="muted small">Notes</span><strong>${state.notes.length}</strong></div>
-          <div class="row" style="justify-content:space-between"><span class="muted small">Bookmarks</span><strong>${(state.bookmarks ?? []).length}</strong></div>
-          <div class="row" style="justify-content:space-between"><span class="muted small">Prayers</span><strong>${state.prayers.filter(p => !p.answered).length} open</strong></div>
-        </div>
-      </div>
-    </aside>`;
-
-  mountLibraryHub(document.getElementById('library-hub'),last);
-  try {
-    corpusIndex ??= await loadIndex();
-    const {slug, chapter, verse} = verseOfTheDay(corpusIndex);
-    const {verses} = await loadChapter(slug, chapter);
-    const el = document.getElementById('votd');
-    if (!el) return;
-    el.innerHTML = `<p class="eyebrow">Verse of the day</p>
-      <p class="passage" style="font-size:calc(var(--reading-size) * 0.92);margin:0 0 12px">${esc(verses[verse - 1])}</p>
-      <div class="row" style="justify-content:space-between">
-        <a class="ref-line" href="#/read/${slug}/${chapter}">${esc(formatReference({slug, chapter, verse}))}</a>
-        <span class="chip live">Web</span>
-      </div>`;
-  } catch { /* keep the placeholder */ }
+ const last=state.lastRead,ref=last?bookName(last.slug)+' '+last.chapter+(last.verse?':'+last.verse:''):'John 1';
+ const href=last?'#/read/'+last.slug+'/'+last.chapter+(last.verse?'?v='+last.verse:''):'#/read/john/1';
+ view.className='home-layout';view.innerHTML=
+ '<section class="home-welcome"><div><p class="eyebrow">'+esc(greeting())+' · YOUR PERSONAL BIBLE</p><h1>Rooted in the Word.</h1><p class="lede">Make room for Scripture, reflection and prayer.</p></div><button class="btn ghost" id="home-appearance" aria-label="Change appearance">Appearance</button></section>'+
+ '<section class="home-feature-grid"><a class="resume-book" href="'+href+'"><div class="resume-decoration" aria-hidden="true"><svg viewBox="0 0 180 200"><path d="M90 35v112M48 75h84" stroke="currentColor" stroke-width="3" fill="none"/><path d="M20 23h140v154H20zM28 31h124v138H28z" stroke="currentColor" fill="none"/><circle cx="90" cy="90" r="62" stroke="currentColor" fill="none" opacity=".35"/></svg></div><div><p class="eyebrow">PICK UP WHERE YOU LEFT OFF</p><h2>'+esc(ref)+'</h2><p>Your next moment with Scripture.</p><span class="resume-action">Continue reading <span aria-hidden="true">→</span></span></div></a>'+
+ '<div class="daily-card" id="votd"><p class="eyebrow">VERSE OF THE DAY</p><p>Loading Scripture…</p></div></section>'+
+ '<section class="home-actions"><div class="hub-head"><h2>Make it yours</h2><a class="ref-line" href="#/more">All tools</a></div><div class="action-grid">'+
+ [['#/read','Read','Open Scripture',icon.read,'read'],['assets/word-study.html','Study','Hebrew & Greek',icon.read,'study'],['#/journal','Journal','Notes & highlights',icon.journal,'journal'],['assets/studio.html','Create','Pens & artwork',icon.journal,'create'],['assets/sermon.html','Church','Sermon & fellowship',icon.listen,'church'],['#/pray','Pray','Your prayer life',icon.pray,'pray']].map(([url,title,desc,svg,kind])=>'<a class="action-tile" data-kind="'+kind+'" href="'+url+'"><span class="action-symbol">'+svg+'</span><strong>'+title+'</strong><small>'+desc+'</small></a>').join('')+'</div></section>'+
+ '<section class="home-bottom"><div class="library-hub" id="library-hub"><p class="muted">Loading your Bible shelf…</p></div><div class="home-activity"><h2>Your quiet moments</h2><div class="activity-grid">'+[['Journal',state.notes.length,'#/journal'],['Highlights',Object.keys(state.highlights).length,'#/journal?section=__marks'],['Bookmarks',state.bookmarks.length,'#/bookmarks'],['Prayers',state.prayers.filter(p=>!p.answered).length,'#/pray']].map(([title,count,url])=>'<a class="activity-tile" href="'+url+'"><strong>'+count+'</strong><span>'+title+'</span></a>').join('')+'</div><p class="small muted">Your notes and marks stay on this device until you explicitly share or export them.</p></div></section>';
+ document.getElementById('home-appearance').onclick=()=>document.getElementById('appearance-open').click();mountLibraryHub(document.getElementById('library-hub'),last);
+ try{corpusIndex??=await loadIndex();const {slug,chapter,verse}=verseOfTheDay(corpusIndex),{verses}=await loadChapter(slug,chapter),el=document.getElementById('votd');if(!el)return;el.innerHTML='<p class="eyebrow">VERSE OF THE DAY</p><p class="daily-verse">'+esc(verses[verse-1])+'</p><a class="ref-line" href="#/read/'+slug+'/'+chapter+'?v='+verse+'">'+esc(formatReference({slug,chapter,verse}))+' · WEB <span aria-hidden="true">→</span></a>';}catch{}
 }
 
 function verseOfTheDay(index) {
@@ -277,9 +215,9 @@ function renderRangeEditor(ref,verses,first){
 function renderDockedStudy(slug,chapter,verse,verses,mode='study',edition='web'){
  const aside=view.querySelector('aside');if(!aside)return;const previous=aside.querySelector('#docked-study');if(previous?.querySelector('textarea[name=body]')?.value.trim()&&!confirm('Discard the unsaved reflection for this verse?'))return;previous?.remove();
  const panel=document.createElement('section');panel.id='docked-study';panel.className='panel';const text=verses[verse-1],label=formatReference({slug,chapter,verse});
- panel.innerHTML='<div class="verse-workspace-head"><h2>Verse workspace</h2><button class="btn" data-close-dock>Done</button></div><p class="ref-line">'+esc(label)+'</p><p>'+esc(text)+'</p><div class="row"><button class="btn" data-mode="study">Study</button><button class="btn" data-mode="note">Journal</button><button class="btn" data-mode="ink">Handwrite</button></div><div data-study-area></div><div data-ink-area hidden></div><div data-note-area hidden><form class="stack"><label>Notebook<input name="notebook" maxlength="80" list="note-sections" value="Bible Study"></label><datalist id="note-sections">'+journalSections(state.notes).map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist><label>Reflection<textarea name="body" required maxlength="20000"></textarea></label><button class="btn primary">Save reflection</button><p role="status"></p></form><div data-linked-notes></div></div>';
+ panel.innerHTML='<div class="verse-workspace-head"><h2>Verse workspace</h2><button class="btn" data-close-dock>Done</button></div><div class="verse-step"><button class="btn ghost" data-verse-step="-1">‹ Previous verse</button><button class="btn ghost" data-verse-step="1">Next verse ›</button></div><p class="ref-line">'+esc(label)+'</p><p>'+esc(text)+'</p><div class="row"><button class="btn" data-mode="study">Study</button><button class="btn" data-mode="note">Journal</button><button class="btn" data-mode="ink">Handwrite</button></div><div data-study-area></div><div data-ink-area hidden></div><div data-note-area hidden><form class="stack"><label>Notebook<input name="notebook" maxlength="80" list="note-sections" value="Bible Study"></label><datalist id="note-sections">'+journalSections(state.notes).map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist><label>Reflection<textarea name="body" required maxlength="20000"></textarea></label><button class="btn primary">Save reflection</button><p role="status"></p></form><div data-linked-notes></div></div>';
  aside.prepend(panel);const study=panel.querySelector('[data-study-area]'),note=panel.querySelector('[data-note-area]'),form=note.querySelector('form');const refreshNotes=()=>{note.querySelector('[data-linked-notes]').innerHTML=notesForVerse(state,slug,chapter,verse).filter(n=>(n.ref?.edition||'web')===edition).map(n=>'<article class="item"><strong>'+esc(n.title||'Reflection')+'</strong><p>'+esc(n.body)+'</p></article>').join('');};refreshNotes();
- const setMode=m=>{study.hidden=m!=='study';note.hidden=m!=='note';const ink=panel.querySelector('[data-ink-area]');ink.hidden=m!=='ink';if(m==='ink')mountReaderInk(ink,{edition,slug,chapter,verse},label);for(const b of panel.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===m));};setMode(mode);panel.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+ const setMode=m=>{study.hidden=m!=='study';note.hidden=m!=='note';const ink=panel.querySelector('[data-ink-area]');ink.hidden=m!=='ink';if(m==='ink')mountReaderInk(ink,{edition,slug,chapter,verse},label);for(const b of panel.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===m));};setMode(mode);panel.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;setMode(mode);});for(const b of panel.querySelectorAll('[data-verse-step]')){const step=Number(b.dataset.verseStep);let target=verse+step;while(target>=1&&target<=verses.length&&typeof verses[target-1]!=='string')target+=step;b.disabled=target<1||target>verses.length;b.onclick=()=>{if(!b.disabled)renderDockedStudy(slug,chapter,target,verses,mode,edition);};}
  panel.querySelector('[data-close-dock]').onclick=()=>{if(form.elements.body.value.trim()&&!confirm('Close without saving this reflection?'))return;panel.remove();};
  form.onsubmit=e=>{e.preventDefault();const body=form.elements.body.value.trim();if(!body)return;const now=new Date().toISOString(),n={id:cryptoId(),title:label,body,ref:{edition,slug,chapter,verse,label},notebook:form.elements.notebook.value.trim()||'Bible Study',tags:[],createdAt:now,updatedAt:now};state.notes.unshift(n);const result=save(state);if(!result.ok){state.notes.shift();form.querySelector('[role=status]').textContent=result.error;return;}form.elements.body.value='';form.querySelector('[role=status]').textContent='Saved to '+n.notebook;refreshNotes();};
  const section=(title)=>{const d=document.createElement('details');const s=document.createElement('summary');s.textContent=title;const out=document.createElement('div');out.className='study-detail';out.textContent='Loading…';d.append(s,out);study.append(d);return out;};
