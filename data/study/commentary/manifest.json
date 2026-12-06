@@ -1,0 +1,18 @@
+{
+  "title": "Matthew Henry's Concise Commentary",
+  "source": "Christian Classics Ethereal Library (ccel.org)",
+  "license": "Public domain",
+  "upstream": "https://github.com/malexander-ogletree/ScriptureDesk/blob/847ee02ed0d2ee19cad3c474b96d757287c3dc0a/commentary-mhcc.json",
+  "sourceBlob": "e11b40c1f74902baf6a63993ade3ac44767d6d8e",
+  "sections": 4145,
+  "singles": 696,
+  "overview": 228,
+  "modifications": "Split by canonical book; 0:0 range ends normalized to single verse; chapter overviews retained as verse zero. Original text retained. Historical interpretation, not Scripture; numbering may differ from WEB.",
+  "publicCoverage": {
+    "status": "partial",
+    "verifiedTransferredBooks": [
+      "john"
+    ],
+    "note": "Source inventory counts above describe the private distribution, not coverage of this public release. Other book files are not certified here."
+  }
+}
