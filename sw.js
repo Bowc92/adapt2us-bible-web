@@ -1,6 +1,6 @@
 // Cache the full WEB corpus before activating a new release.
 const PREFIX = 'adapt2us-bible-';
-const VERSION = PREFIX + 'public-full-ui-r6-sermon-quotes';
+const VERSION = PREFIX + 'public-full-ui-r7-word-study';
 const INTERLINEAR_PACK=PREFIX+'interlinear-5de0a47f';
 const PACK_ROOT='data/study/interlinear/';
 const PACK_MARKER=new URL(PACK_ROOT+'__offline_complete__',self.registration.scope).href;
@@ -9,7 +9,7 @@ const SHELL = [
   './assets/icon-180.png', './assets/icon-192.png', './assets/icon-512.png',
   './assets/apple-touch-icon.png', './src/styles.css', './src/app.js',
   './src/books.js', './src/reference.js', './src/store.js', './src/corpus.js',
-  './src/merge.js','./src/audio.js','./data/audio/manifest.json','./src/study.js', './src/calendar.js', './src/domain.js', './src/annotations.js', './src/sync.js', './src/native-reminders.js', './data/corpus/index.json','./assets/studio.html','./src/studio.css','./src/studio-model.js','./src/journal-studio.js','./src/studio-crypto.js','./src/studio-api.js','./src/vendor/perfect-freehand/stroke.js','./src/vendor/perfect-freehand/LICENSE','./src/vendor/perfect-freehand/UPSTREAM.json','./assets/STUDIO-NOTICE.txt','./assets/sermon.html','./src/sermon.css','./src/sermon-model.js','./src/sermon-quotations.js','./src/sermon.js','./src/church-api.js','./src/sermon-audio.js','./src/sermon-worklet.js'
+  './src/merge.js','./src/audio.js','./data/audio/manifest.json','./src/study.js', './src/calendar.js', './src/domain.js', './src/annotations.js', './src/sync.js', './src/native-reminders.js', './data/corpus/index.json','./assets/word-study.html','./src/word-study.js','./src/word-study-model.js','./assets/studio.html','./src/studio.css','./src/studio-model.js','./src/journal-studio.js','./src/studio-crypto.js','./src/studio-api.js','./src/vendor/perfect-freehand/stroke.js','./src/vendor/perfect-freehand/LICENSE','./src/vendor/perfect-freehand/UPSTREAM.json','./assets/STUDIO-NOTICE.txt','./assets/sermon.html','./src/sermon.css','./src/sermon-model.js','./src/sermon-quotations.js','./src/sermon.js','./src/church-api.js','./src/sermon-audio.js','./src/sermon-worklet.js'
 ];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -60,7 +60,7 @@ self.addEventListener('fetch', event => {
       if (response.ok) await cache.put(request, response.clone()).catch(() => {});
       return response;
     } catch (error) {
-      const fallback = await cache.match(/\/ministries\/(?:index\.html)?$/.test(new URL(request.url).pathname)?'./ministries/index.html':new URL(request.url).pathname.endsWith('/assets/studio.html')?'./assets/studio.html':new URL(request.url).pathname.endsWith('/assets/sermon.html')?'./assets/sermon.html':'./index.html');
+      const fallback = await cache.match(/\/ministries\/(?:index\.html)?$/.test(new URL(request.url).pathname)?'./ministries/index.html':new URL(request.url).pathname.endsWith('/assets/word-study.html')?'./assets/word-study.html':new URL(request.url).pathname.endsWith('/assets/studio.html')?'./assets/studio.html':new URL(request.url).pathname.endsWith('/assets/sermon.html')?'./assets/sermon.html':'./index.html');
       if (request.mode === 'navigate' && fallback) return fallback;
       throw error;
     }
