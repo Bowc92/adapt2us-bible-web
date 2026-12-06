@@ -4,7 +4,7 @@ import {normalizeSchedule} from './calendar.js';
 export const STORAGE_KEY = 'adapt2us-bible-v2';
 export const SCHEMA_VERSION = 2;
 
-export const THEMES = ['night', 'day', 'sepia'];
+export const THEMES = ['night', 'day', 'sepia', 'sanctuary', 'garden', 'lavender', 'midnight'];
 export const FONTS = ['serif', 'sans'];
 export const HIGHLIGHT_COLORS = [
   {id: 'cyan', label: 'Cyan', value: '#00f5ff'},

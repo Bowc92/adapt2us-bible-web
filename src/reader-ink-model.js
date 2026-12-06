@@ -7,7 +7,7 @@ export function appendInk(state,ref,label,stroke){
  if(!p){let b=s.bibles.find(b=>b.edition===ref.edition);if(!b){b={id:uid(),name:ref.edition.toUpperCase()+' Bible',edition:ref.edition,cover:'#416d60',paper:'cream',font:'Georgia',ink:'#26332d'};s.bibles.push(b);}
  p={id,bible:b.id,title:label.slice(0,120),folder:'Handwritten notes',kind:'scripture',ref:{slug:ref.slug,chapter:ref.chapter,first:ref.verse,last:ref.verse},paper:'white',ruling:'lines',compare:false,objects:[]};s.pages.push(p);}
  if(p.kind!=='scripture'||p.ref?.slug!==ref.slug||p.ref.chapter!==ref.chapter||p.ref.first!==ref.verse||p.ref.last!==ref.verse||s.bibles.find(b=>b.id===p.bible)?.edition!==ref.edition)throw Error('Handwriting page address changed. Open the Creative Studio to review.');
- if(!p.objects.some(o=>o.id===stroke.id))p.objects.push({...stroke,type:'stroke',x:0,y:INK_Y,readerInk:true});
+ if(!p.objects.some(o=>o.id===stroke.id))p.objects.push({...stroke,type:stroke.type==='highlight'?'highlight':'stroke',x:stroke.x??0,y:stroke.y??INK_Y,readerInk:true});
  return validate(s);
 }
 export function removeInk(state,ref,id){const p=getInkPage(state,ref);if(p)p.objects=p.objects.filter(o=>o.id!==id||!o.readerInk);return validate(state);}

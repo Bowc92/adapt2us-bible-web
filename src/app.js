@@ -81,7 +81,7 @@ function applyPrefs() {
   document.documentElement.style.setProperty('--reading-size', `${larger?Math.max(size,24):size}px`);
   document.documentElement.style.setProperty('--reading-line', String(lineHeight));
   document.querySelector('meta[name="theme-color"]').setAttribute('content',
-    theme === 'day' ? '#f7f9fc' : theme === 'sepia' ? '#f5ecdb' : '#071634');
+    ({day:'#f7f9fc',sepia:'#f5ecdb',sanctuary:'#f7f1e5',garden:'#eaf0e7',lavender:'#f4edf9',midnight:'#151529',night:'#071634'})[theme]||'#071634');
 }
 
 function toast(message, ms = 2600) {

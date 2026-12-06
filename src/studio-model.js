@@ -1,4 +1,4 @@
-export const PAPERS={cream:'#fff6e5',white:'#ffffff',rose:'#fcecf0',night:'#18282e'};
+export const PAPERS={cream:'#fff6e5',white:'#ffffff',rose:'#fcecf0',night:'#18282e',sage:'#e8f0e3',lavender:'#f0eaf9',linen:'#f5f0e5',blue:'#e6effa'};
 export const STICKERS=['✝','♡','☆','☀','❀','✦','☁','♪','☘','✧','🙏','🕊','🌿','🌷','📖'];
 export const THEMES=[
  {name:'Faith and trust',refs:[['psalms',23,1,6],['proverbs',3,5,6],['matthew',6,25,34],['romans',8,28,30],['hebrews',11,1,6],['james',1,2,5],['philippians',4,6,9]]},
