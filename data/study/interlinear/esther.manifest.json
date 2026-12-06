@@ -1,0 +1,33 @@
+{
+  "source": "STEPBible/STEPBible-Data",
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "path": "Translators Amalgamated OT+NT/TAHOT Jos-Est - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+  "blob": "0e3bf9b272ce086ee4f30518e08e257255ced550",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "tokens": 3052,
+  "chapters": {
+    "1": "esther-1.json",
+    "2": "esther-2.json",
+    "3": "esther-3.json",
+    "4": "esther-4.json",
+    "5": "esther-5.json",
+    "6": "esther-6.json",
+    "7": "esther-7.json",
+    "8": "esther-8.json",
+    "9": "esther-9.json",
+    "10": "esther-10.json"
+  },
+  "format": [
+    "source reference/type",
+    "original-language word",
+    "transliteration",
+    "English gloss",
+    "identifiers",
+    "morphology",
+    "source details",
+    "variants"
+  ],
+  "notice": "Source numbered addresses; variants retained, no independent WEB alignment."
+}
