@@ -23,3 +23,14 @@ Actual upstream Perfect Freehand 1.2.3 MIT source, full chapter page creation, o
 
 ## Sermon & Fellowship
 Open Church from the header. Explicit microphone consent, browser speech recognition or optional loopback-only local Whisper, verified WEB references, extractive teaching excerpts and dated private journal entries, optional approved church room chat and sharing. Browser capture stops when hidden; local Whisper requires separate setup. Church rooms require a separately deployed PocketBase server. No audio is published or shared automatically.
+
+## Owner-approved ecosystem and live access
+ADAPT2US → ADAPT2US Ministries → ADAPT2US Bible. See [architecture lock v1.0](docs/ARCHITECTURE_LOCK.md). The designated public release URL is https://bowc92.github.io/adapt2us-bible-web/ and the interim ministry landing page is https://bowc92.github.io/adapt2us-bible-web/ministries/. These are deployment targets, not proof of current live availability. The private master and public release are distinct code snapshots; do not overwrite one with the other. Local and deployed origins have separate browser storage. Export a backup before switching origins.
+
+### Run the exact public release locally
+```sh
+git clone https://github.com/Bowc92/adapt2us-bible-web.git
+cd adapt2us-bible-web
+python -m http.server 4173 --bind 127.0.0.1
+```
+Open http://localhost:4173/. Pull updates with `git pull --ff-only` and refresh. No paid services or internet redirect required for local startup.
