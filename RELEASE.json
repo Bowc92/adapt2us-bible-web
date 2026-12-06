@@ -1,9 +1,10 @@
 {
-  "release": "public-full-ui-r9-journal-study",
+  "release": "public-full-ui-r10-shared-ink",
   "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
-  "studyDataComplete": false,
-  "studyDataNote": "Public study data remains partial; journal marks and verse workspace integrated; live deployment and browser verification pending.",
-  "nativeBuildsVerified": false
+  "studyDataComplete": true,
+  "studyDataNote": "All 1390 licensed commentary, concordance and interlinear files matched the private distribution Git blob hashes at public commit d61977090f5e936ae9a41b38c48c3d09e7bd1460. Source coverage restored; runtime validation and live deployment remain pending.",
+  "nativeBuildsVerified": false,
+  "studyDataSourceCommit": "d61977090f5e936ae9a41b38c48c3d09e7bd1460"
 }
