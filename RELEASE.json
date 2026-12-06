@@ -1,9 +1,9 @@
 {
-  "release": "full-study-ui-r4",
+  "release": "public-full-ui-r9-journal-study",
   "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
   "studyDataComplete": false,
-  "studyDataNote": "Full frontend transferred; dataset transfer in progress. Backend not deployed.",
+  "studyDataNote": "Public study data remains partial; journal marks and verse workspace integrated; live deployment and browser verification pending.",
   "nativeBuildsVerified": false
 }
