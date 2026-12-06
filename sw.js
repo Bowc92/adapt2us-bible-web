@@ -1,13 +1,13 @@
 // Cache the full WEB corpus before activating a new release.
 const PREFIX = 'adapt2us-bible-';
-const VERSION = PREFIX + 'public-full-ui-r16-adaptive-layout';
+const VERSION = PREFIX + 'public-full-ui-r17-accounts';
 const INTERLINEAR_PACK=PREFIX+'interlinear-5de0a47f';
 const PACK_ROOT='data/study/interlinear/';
 const PACK_MARKER=new URL(PACK_ROOT+'__offline_complete__',self.registration.scope).href;
 const SHELL = [
   './', './index.html', './ministries/index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/icon-180.png', './assets/icon-192.png', './assets/icon-512.png',
-  './assets/apple-touch-icon.png', './src/styles.css','./src/release-check.js','./src/workspace-ui.js', './src/app.js','./src/context-study.js','./src/library-hub.js','./src/workspace.js','./src/journal-sections.js','./src/journal-marks.js','./src/reader-ink.js','./src/ink-engine.js','./src/reader-ink-model.js',
+  './assets/apple-touch-icon.png', './src/styles.css','./src/release-check.js','./src/workspace-ui.js','./src/account-client.js','./src/account-ui.js', './src/app.js','./src/context-study.js','./src/library-hub.js','./src/workspace.js','./src/journal-sections.js','./src/journal-marks.js','./src/reader-ink.js','./src/ink-engine.js','./src/reader-ink-model.js',
   './src/books.js', './src/reference.js', './src/store.js', './src/corpus.js',
   './src/merge.js','./src/audio.js','./data/audio/manifest.json','./src/study.js', './src/calendar.js', './src/domain.js', './src/annotations.js', './src/sync.js', './src/native-reminders.js', './data/corpus/index.json','./assets/word-study.html','./src/word-study.js','./src/word-study-model.js','./assets/studio.html','./src/studio.css','./src/studio-model.js','./src/journal-studio.js','./src/studio-crypto.js','./src/studio-api.js','./src/vendor/perfect-freehand/stroke.js','./src/vendor/perfect-freehand/LICENSE','./src/vendor/perfect-freehand/UPSTREAM.json','./assets/STUDIO-NOTICE.txt','./assets/sermon.html','./src/sermon.css','./src/sermon-model.js','./src/sermon-quotations.js','./src/sermon.js','./src/church-api.js','./src/sermon-audio.js','./src/sermon-worklet.js'
 ];
