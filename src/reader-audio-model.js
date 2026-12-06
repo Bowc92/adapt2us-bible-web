@@ -6,3 +6,5 @@ export function rate(v){v=Number(v);return Number.isFinite(v)&&v>=.65&&v<=1.75?v
 export function initialAudioMode(verses,selected,recording){const n=Number(selected);return recording&&(!Number.isInteger(n)||n<=1||typeof verses[n-1]!=='string')?'recorded':'speech';}
 export function verseSpeechGroups(verses,from=1,to=verses.length){return speechGroups(verses,from,to,1);}
 export function listeningCheckpoint(value,label,edition,verses){if(!value||value.label!==label||value.edition!==edition)return null;if(value.mode==='speech'&&Number.isInteger(value.verse)&&typeof verses[value.verse-1]==='string'&&verses[value.verse-1].trim())return {mode:'speech',verse:value.verse};if(value.mode==='recorded'&&Number.isFinite(value.seconds)&&value.seconds>=0)return {mode:'recorded',seconds:value.seconds};return null;}
+
+export function versePlaybackPlan(verses,from,single=false){const groups=verseSpeechGroups(verses,single?from:1,single?from:verses.length);const position=groups.findIndex(g=>g.start>=from);return {groups,position};}
