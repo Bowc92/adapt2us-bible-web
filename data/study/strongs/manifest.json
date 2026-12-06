@@ -1,0 +1,14 @@
+{
+  "source": "Open Scriptures",
+  "license": "CC BY-SA (upstream headers, version unspecified)",
+  "ref": "0acd2f251c2d35ff8db2dece4e0593979d3ac223",
+  "sourceBlobs": {
+    "greek": "0bebdeeec31f93b42ec591909da3f18626a684a8",
+    "hebrew": "b5b7cd2799981b0bcf96a93541236187b2c85fcf"
+  },
+  "entries": {
+    "G": 5523,
+    "H": 8674
+  },
+  "modifications": "Parsed JSON dictionary object without executing upstream JavaScript. Split entries into groups of 1000 identifiers. Retained source fields."
+}
