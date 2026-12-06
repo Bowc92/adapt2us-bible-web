@@ -1,0 +1,27 @@
+{
+  "source": "STEPBible/STEPBible-Data",
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "path": "Translators Amalgamated OT+NT/TAHOT Isa-Mal - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+  "blob": "745a7241bf5aaf131155e3a6831a827c476eb3ee",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "tokens": 876,
+  "chapters": {
+    "1": "malachi-1.json",
+    "2": "malachi-2.json",
+    "3": "malachi-3.json",
+    "4": "malachi-4.json"
+  },
+  "format": [
+    "source reference/type",
+    "original-language word",
+    "transliteration",
+    "English gloss",
+    "identifiers",
+    "morphology",
+    "source details",
+    "variants"
+  ],
+  "notice": "Source numbered addresses; variants retained, no independent WEB alignment."
+}
