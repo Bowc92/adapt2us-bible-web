@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/release.test.mjs",
+    "test": "node --test tests/release.test.mjs tests/word-study.test.mjs",
     "test:browser": "node tests/browser-smoke.mjs"
   }
 }
