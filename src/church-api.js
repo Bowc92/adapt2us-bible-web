@@ -1,0 +1,11 @@
+export class ChurchClient{
+ #origin;#token=null;
+ constructor(value){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('Use your church HTTPS server origin');this.#origin=u.origin;}
+ async request(path,method='GET',data){const r=await fetch(this.#origin+path,{method,headers:{'Content-Type':'application/json',...(this.#token?{Authorization:this.#token}:{})},body:data==null?undefined:JSON.stringify(data),cache:'no-store',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Church server response '+r.status);return r.json();}
+ async login(email,password){const r=await this.request('/api/collections/users/auth-with-password','POST',{identity:email,password});if(typeof r.token!=='string')throw Error('Login failed');this.#token=r.token;}
+ rooms(){return this.request('/api/adapt2us/church/rooms');}
+ messages(room,date){return this.request('/api/adapt2us/church/messages?room='+encodeURIComponent(room)+'&date='+encodeURIComponent(date));}
+ send(room,date,text){return this.request('/api/adapt2us/church/messages','POST',{room,date,text});}
+ remove(id){return this.request('/api/adapt2us/church/messages','DELETE',{id});}
+ disconnect(){this.#token=null;}
+}
