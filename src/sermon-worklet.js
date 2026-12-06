@@ -1,6 +1,6 @@
-// Buffers 12 seconds of mono PCM in memory. Never records to disk.
+// Continuous mono capture: 20-second segments with 2 seconds overlap, meter every ~100 ms.
 class SermonChunks extends AudioWorkletProcessor{
- constructor(){super();this.buffer=new Float32Array(Math.round(sampleRate*12));this.used=0;this.done=false;this.port.onmessage=e=>{if(e.data!=='finish'||this.done)return;this.done=true;if(this.used){const last=this.buffer.slice(0,this.used);this.port.postMessage(last,[last.buffer]);}this.used=0;this.port.postMessage('finished');};}
- process(inputs){if(this.done)return false;const mono=inputs[0]?.[0];if(mono)for(let i=0;i<mono.length;i++){this.buffer[this.used++]=mono[i];if(this.used===this.buffer.length){this.port.postMessage(this.buffer,[this.buffer.buffer]);this.buffer=new Float32Array(Math.round(sampleRate*12));this.used=0;}}return true;}
+ constructor(){super();this.size=Math.round(sampleRate*20);this.overlap=Math.round(sampleRate*2);this.buffer=new Float32Array(this.size);this.used=0;this.newSamples=0;this.done=false;this.energy=0;this.meterCount=0;this.port.onmessage=e=>{if(e.data!=='finish'||this.done)return;this.done=true;if(this.newSamples){const last=this.buffer.slice(0,this.used);this.port.postMessage(last,[last.buffer]);}this.port.postMessage('finished');};}
+ process(inputs){if(this.done)return false;const mono=inputs[0]?.[0];if(mono)for(let i=0;i<mono.length;i++){const v=mono[i];this.buffer[this.used++]=v;this.newSamples++;this.energy+=v*v;this.meterCount++;if(this.meterCount>=sampleRate/10){this.port.postMessage({level:Math.sqrt(this.energy/this.meterCount)});this.energy=0;this.meterCount=0;}if(this.used===this.size){const next=new Float32Array(this.size);next.set(this.buffer.subarray(this.size-this.overlap));this.port.postMessage(this.buffer,[this.buffer.buffer]);this.buffer=next;this.used=this.overlap;this.newSamples=0;}}return true;}
 }
 registerProcessor('sermon-chunks',SermonChunks);
