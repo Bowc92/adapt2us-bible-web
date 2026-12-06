@@ -6,7 +6,8 @@ import {mountReaderInk,renderCreativeJournal} from './reader-ink.js';
 import {renderMarkJournal,journalSections,notesInSection} from './journal-marks.js';
 import {BOOKS, BOOK_BY_SLUG, bookName} from './books.js';
 import {passageEvidence} from './study.js';
-import {audioUrl,AUDIO_ROOT} from './audio.js';
+import {chapterRecording} from './audio.js';
+import {mountReaderAudio,stopReaderAudio,readStandalone} from './reader-audio.js';
 import {mergeSnapshots} from './merge.js';
 import {occursOn,occurrences,shiftDate,normalizeSchedule,validDate} from './calendar.js';
 import {parseReference, formatReference, verseKey} from './reference.js';
@@ -27,7 +28,8 @@ let state;
 let corpusIndex = null;
 let current = {slug: null, chapter: null, verses: []};
 let searchState = {query: '', results: [], loading: false};
-let speaking = null;
+let readerAudio=null,narrationManifest=null;
+async function narration(){if(!narrationManifest)try{const r=await fetch('data/audio/manifest.json');if(r.ok)narrationManifest=await r.json();}catch{}return narrationManifest;}
 let toastTimer;
 
 /* ---------------------------------------------------------------- boot */
@@ -112,7 +114,7 @@ async function route() {
   const r = parseHash();
   if(r.name!=='customize')customizationBaseline=null;
   if (prayerTimer && r.name !== 'pray') { clearInterval(prayerTimer); prayerTimer = null; }
-  stopSpeaking();
+  readerAudio?.dispose();readerAudio=null;stopSpeaking();
   const tab = TAB_FOR[r.name] ?? 'home';
   document.querySelectorAll('[data-tab]').forEach(a => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
@@ -242,7 +244,7 @@ async function renderAlternateEdition(r){
  if(!verses)throw Error('Chapter not available in BSB');
  let selected=Number(r.query.v)||1;if(typeof verses[selected-1]!=='string')selected=verses.findIndex(v=>typeof v==='string')+1;
  view.className='grid';
- view.innerHTML='<section><div class="reader-head"><div><p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name+' '+chapter)+'</h1></div><div class="reader-nav"><button class="btn" id="bsb-pick">Choose passage / translation</button></div></div><div class="reader-quick"><button class="btn" data-bsb-mode="study">Study</button><button class="btn" data-bsb-mode="note">Note</button><button class="btn" data-bsb-mode="ink">Pen</button><button class="btn" id="bsb-compare" aria-pressed="false">Compare</button><button class="btn" id="bsb-autoscroll" aria-pressed="false">Auto-scroll</button><button class="btn" id="bsb-listen">Listen</button><button class="btn" id="bsb-stop">Stop</button></div><label class="scroll-speed">Scroll speed <input type="range" id="bsb-speed" min="8" max="100" value="25"></label><p id="bsb-status" class="small muted" role="status">Tap a verse to select it.</p><article class="passage" id="passage">'+verses.map((v,i)=>typeof v==='string'?'<span class="v bsb-verse" role="button" tabindex="0" data-bsb="'+(i+1)+'"><sup class="vn">'+(i+1)+'</sup> '+renderAnnotatedVerse(v,{edition:'bsb',slug,chapter,verse:i+1})+' </span>':'').join('')+'</article><div class="row"><button class="btn" id="bsb-annotate">Annotate words</button><button class="btn" id="bsb-range">Annotate range</button><a class="btn" href="assets/studio.html?slug='+slug+'&amp;chapter='+chapter+'&amp;edition=bsb">Creative chapter page</a></div><div class="row chapter-footer">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous chapter</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next chapter</a>':'')+'</div><p class="small muted">BSB public domain. Annotations and notes retain their translation. Parallel verses use numbered addresses, not verified word alignment.</p></section><aside class="aside"><div class="panel"><p class="eyebrow">Verse workspace</p><p>Choose a verse, then study, note or handwrite.</p></div></aside>';
+ view.innerHTML='<section><div class="reader-head"><div><p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name+' '+chapter)+'</h1></div><div class="reader-nav"><button class="btn" id="bsb-pick">Choose passage / translation</button></div></div><div class="reader-quick"><button class="btn" data-bsb-mode="study">Study</button><button class="btn" data-bsb-mode="note">Note</button><button class="btn" data-bsb-mode="ink">Pen</button><button class="btn" id="bsb-compare" aria-pressed="false">Compare</button><button class="btn" id="bsb-autoscroll" aria-pressed="false">Auto-scroll</button><button class="btn" id="bsb-listen">Listen</button><button class="btn" id="bsb-stop">Stop</button></div><label class="scroll-speed">Scroll speed <input type="range" id="bsb-speed" min="8" max="100" value="25"></label><p id="bsb-status" class="small muted" role="status">Tap a verse to select it.</p><section id="reader-audio" class="reader-audio" hidden></section><article class="passage" id="passage">'+verses.map((v,i)=>typeof v==='string'?'<span class="v bsb-verse" role="button" tabindex="0" data-bsb="'+(i+1)+'"><sup class="vn">'+(i+1)+'</sup> '+renderAnnotatedVerse(v,{edition:'bsb',slug,chapter,verse:i+1})+' </span>':'').join('')+'</article><div class="row"><button class="btn" id="bsb-annotate">Annotate words</button><button class="btn" id="bsb-range">Annotate range</button><a class="btn" href="assets/studio.html?slug='+slug+'&amp;chapter='+chapter+'&amp;edition=bsb">Creative chapter page</a></div><div class="row chapter-footer">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous chapter</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next chapter</a>':'')+'</div><p class="small muted">BSB public domain. Annotations and notes retain their translation. Parallel verses use numbered addresses, not verified word alignment.</p></section><aside class="aside"><div class="panel"><p class="eyebrow">Verse workspace</p><p>Choose a verse, then study, note or handwrite.</p></div></aside>';
  const passage=$('#passage'),status=$('#bsb-status');
  function select(v){if(typeof verses[v-1]!=='string')return;selected=v;passage.querySelectorAll('[data-bsb]').forEach(n=>n.toggleAttribute('data-selected',Number(n.dataset.bsb)===v));status.textContent=bookName(slug)+' '+chapter+':'+v+' selected';}
  passage.addEventListener('click',e=>{const v=e.target.closest('[data-bsb]');if(v&&!window.getSelection()?.toString())select(Number(v.dataset.bsb));});
@@ -252,7 +254,7 @@ async function renderAlternateEdition(r){
  $('#bsb-pick').onclick=()=>openPassagePicker({slug,chapter,verse:selected,edition:'bsb'});
  $('#bsb-annotate').onclick=()=>renderAnnotationEditor({edition:'bsb',slug,chapter,verse:selected},verses[selected-1]);
  $('#bsb-range').onclick=()=>renderRangeEditor({edition:'bsb',slug,chapter},verses,selected);
- $('#bsb-listen').onclick=()=>speakText(verses[selected-1]);
+ readerAudio=mountReaderAudio($('#reader-audio'),{label:bookName(slug)+' '+chapter,verses,edition:'bsb',recording:chapterRecording(null,BOOKS,'bsb',slug,chapter,book.chapters.length),selected:()=>selected,selector:n=>'.v[data-bsb="'+n+'"]'});$('#bsb-listen').onclick=()=>readerAudio.open();
  const stopScroll=bindAutoScroll($('#bsb-autoscroll'),$('#bsb-speed'));$('#bsb-stop').onclick=()=>{stopScroll();stopSpeaking();};
  let run=0;const compare=$('#bsb-compare');
  compare.onclick=async()=>{const ticket=++run,on=compare.getAttribute('aria-pressed')!=='true';compare.setAttribute('aria-pressed',String(on));if(!on){for(const row of passage.querySelectorAll('.parallel-row'))row.replaceWith(row.querySelector('[data-bsb]'));passage.classList.remove('is-parallel');return;}try{const web=await loadEditionBook(slug,'web');if(ticket!==run||!passage.isConnected)return;for(const v of [...passage.querySelectorAll(':scope > [data-bsb]')]){const row=document.createElement('div'),alt=document.createElement('span');row.className='parallel-row';alt.className='parallel-text';alt.textContent=web.chapters?.[chapter-1]?.[Number(v.dataset.bsb)-1]||'No text at this address';v.replaceWith(row);row.append(v,alt);}passage.classList.add('is-parallel');}catch(e){if(ticket===run&&passage.isConnected){compare.setAttribute('aria-pressed','false');status.textContent=e.message;}}};
@@ -281,7 +283,7 @@ async function renderReader(r) {
 
   view.innerHTML = `<p class="muted">Loading ${esc(bookName(slug))} ${chapter}…</p>`;
   const requestHash=location.hash;
-  const {book, verses} = await loadChapter(slug, chapter);
+  const [{book, verses},audioManifest] = await Promise.all([loadChapter(slug, chapter),narration()]);
   if(location.hash!==requestHash)return;
   current = {slug, chapter, verses};
 
@@ -321,7 +323,7 @@ async function renderReader(r) {
     <p class="ref-line" style="margin:8px 0 18px">${chapter} of ${total}</p>
     <div class="reader-quick" aria-label="Reading controls"><button class="btn" id="study-read">Study</button><button class="btn" id="note-read">Note</button><button class="btn" id="ink-read">Pen</button><button class="btn" id="parallel-read" aria-pressed="false">Compare</button><button class="btn" id="focus-read" aria-pressed="false">Focus</button><button class="btn" id="play-read">Listen</button><button class="btn" id="stop-read">Stop</button><button class="btn" id="auto-read" aria-pressed="false">Auto-scroll</button></div><label class="scroll-speed">Scroll speed <input type="range" id="scroll-speed" min="8" max="100" value="25"></label><p id="compare-status" class="small muted" role="status"></p>
     <article class="passage" id="passage">${body}</article><div class="row chapter-footer"><a class="btn" href="assets/studio.html?slug=${slug}&amp;chapter=${chapter}&amp;edition=web">Creative chapter page</a><a class="btn ghost" href="#/customize">Text &amp; appearance</a></div>
-    <details class="panel"><summary>Human-narrated audio (WEB Classic)</summary><p class="small muted">Winfred W. Henson · eBible.org. Audio may reflect a different WEB revision. Streaming needs internet; no request is sent until you choose play.</p><button class="btn" id="recorded-play">Load recorded chapter</button><audio id="recorded-audio" controls preload="none" hidden></audio><p id="recorded-status" role="status"></p><a href="${AUDIO_ROOT}" target="_blank" rel="noopener noreferrer">Full source audio library</a></details>
+    <section id="reader-audio" class="reader-audio" hidden></section>
     ${adapt.oneSection?`<div class="row"><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.max(0,section-1)}">Previous section</a><span class="small">Section ${section+1} of ${sectionCount}</span><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.min(sectionCount-1,section+1)}">Next section</a></div>`:""}
     <div class="verse-tools">
       ${chapter > 1 ? `<a class="btn" href="#/read/${slug}/${chapter - 1}">← Previous</a>` : ''}
@@ -360,8 +362,8 @@ async function renderReader(r) {
     const v = ev.target.closest('.v');
     if (v) { ev.preventDefault(); openVerseSheet(Number(v.dataset.v)); }
   });
-  document.getElementById('listen-chapter').addEventListener('click', () => {document.getElementById('recorded-audio')?.pause();speakChapter(0);});
-  document.getElementById('recorded-play').onclick=async()=>{const out=document.getElementById('recorded-status'),player=document.getElementById('recorded-audio');try{const r=await fetch('data/audio/manifest.json');if(!r.ok)throw Error('Audio index not available.');const url=audioUrl(await r.json(),slug,chapter);if(!url)throw Error('Chapter not in the verified local audio index. Open the source library or use device read-aloud.');stopSpeaking();player.src=url;player.hidden=false;player.onplay=()=>stopSpeaking();player.onerror=()=>{out.textContent='Recording unavailable; use device read-aloud or open the source library.';};out.textContent='Recorded chapter ready. Press play on the audio controls.';}catch(e){out.textContent=e.message;}};
+  document.getElementById('listen-chapter').addEventListener('click', () => readerAudio.chapter());
+
 
   const focus=$('#focus-read'),compare=$('#parallel-read'),passage=$('#passage');let compareRun=0;
   focus.onclick=()=>{const on=focus.getAttribute('aria-pressed')!=='true';focus.setAttribute('aria-pressed',String(on));view.classList.toggle('reader-focus',on);};
@@ -372,10 +374,10 @@ async function renderReader(r) {
     }catch(e){if(run===compareRun&&passage.isConnected){compare.setAttribute('aria-pressed','false');$('#compare-status').textContent=e.message;}}};
   const activeVerse=()=>{let n=Number(state.lastRead?.verse)||Number(r.query.v)||1;n=Math.max(1,Math.min(verses.length,n));return typeof verses[n-1]==='string'?n:verses.findIndex(t=>typeof t==='string')+1;};
   for(const [id,mode] of [['study-read','study'],['note-read','note'],['ink-read','ink']])$('#'+id).onclick=()=>{if(view.classList.contains('reader-focus'))focus.click();const n=activeVerse();if(n>0)renderDockedStudy(slug,chapter,n,verses,mode);};
-  $('#play-read').onclick=()=>{document.getElementById('recorded-audio')?.pause();speakChapter(Math.max(0,activeVerse()-1));};
+  readerAudio=mountReaderAudio($('#reader-audio'),{label:bookName(slug)+' '+chapter,verses,edition:'web',recording:chapterRecording(audioManifest,BOOKS,'web',slug,chapter,total),selected:activeVerse,selector:n=>'.v[data-v="'+n+'"]'});$('#play-read').onclick=()=>readerAudio.open();
   for(const id of ['passage-picker','version-picker'])$('#'+id).onclick=()=>openPassagePicker({slug,chapter,verse:activeVerse(),edition:'web'});
   const stopScroll=bindAutoScroll($('#auto-read'),$('#scroll-speed'));$('#stop-read').onclick=()=>{stopScroll();stopSpeaking();$('#recorded-audio')?.pause();};
-  if (r.query.listen === '1') speakChapter(0);
+  if (r.query.listen === '1') {$('#reader-audio').hidden=false;}
   const requestedVerse=Number(r.query.v)||state.lastRead?.verse;
   if(r.query.ink==='1'&&requestedVerse&&typeof verses[requestedVerse-1]==='string')renderDockedStudy(slug,chapter,requestedVerse,verses,'ink');
   if (requestedVerse && Number.isInteger(requestedVerse) && typeof verses[requestedVerse-1]==='string') {
@@ -450,39 +452,8 @@ function openVerseSheet(verse) {
 
 /* ---------------------------------------------------------------- audio */
 
-function stopSpeaking() {
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
-  document.querySelectorAll('.v.reading').forEach(el => el.classList.remove('reading'));
-  speaking = null;
-}
-
-function speakText(text) {
-  if (!('speechSynthesis' in window)) return toast('Audio is not supported on this device.');
-  stopSpeaking();
-  const u = new SpeechSynthesisUtterance(text);
-  u.rate = 0.95;
-  u.onerror = () => toast('Audio unavailable or interrupted.');
-  speechSynthesis.speak(u);
-  speaking = u;
-}
-
-function speakChapter(from = 0) {
-  if (!('speechSynthesis' in window)) return toast('Audio is not supported on this device.');
-  stopSpeaking();
-  const {verses, slug, chapter} = current;
-  const queue = verses.slice(from);
-  toast(`Reading ${bookName(slug)} ${chapter}`);
-  queue.forEach((text, i) => {
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.95;
-    u.onstart = () => {
-      document.querySelectorAll('.v.reading').forEach(el => el.classList.remove('reading'));
-      document.querySelector(`.v[data-v="${from + i + 1}"]`)?.classList.add('reading');
-    };
-    u.onerror = () => toast('Audio unavailable or interrupted.');
-    speechSynthesis.speak(u);
-  });
-}
+function stopSpeaking(){stopReaderAudio();readerAudio?.stop();}
+function speakText(text){readStandalone(text,toast);}
 
 /* ---------------------------------------------------------------- library */
 

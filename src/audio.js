@@ -1,2 +1,4 @@
 export const AUDIO_ROOT='https://ebible.org/eng-web/audio/';
 export function audioUrl(manifest,slug,chapter){const value=manifest?.chapters?.[slug]?.[chapter];if(typeof value!=='string')return null;try{const u=new URL(value);return u.origin==='https://ebible.org'&&u.pathname.startsWith('/eng-web/audio/')&&u.pathname.endsWith('.mp3')&&!u.search&&!u.hash&&!u.username&&!u.password?u.href:null;}catch{return null;}}
+
+export function chapterRecording(manifest,books,edition,slug,chapter,count){if(edition==='bsb'){const i=books.findIndex(b=>b.slug===slug);if(i<0||!Number.isInteger(chapter)||chapter<1||chapter>count)return null;return {url:'https://openbible.com/audio/souer/BSB_'+String(i+1).padStart(2,'0')+'_'+books[i].abbrev+'_'+String(chapter).padStart(3,'0')+'.mp3',credit:'Bob Souer · BSB · CC0'};}const url=audioUrl(manifest,slug,chapter);return url?{url,credit:'Winfred W. Henson · WEB Classic · eBible.org'}:null;}
