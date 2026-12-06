@@ -30,6 +30,8 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !glo
 }
 
 window.addEventListener('hashchange', route);
+// Refresh stored notes after a sermon or another tab saved them; never silently overwrite a fresh journal.
+window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){const next=load();if(!next.warning){state=next.state;applyPrefs();if(location.hash==='#/journal')route();}}});
 if (loaded.warning) toast(loaded.warning, 6000);
 
 function persist() {
@@ -68,6 +70,7 @@ function parseHash() {
 const TAB_FOR = {home: 'home', read: 'read', library: 'read', search: 'read', understand: 'read', journal: 'journal', pray: 'pray', more: 'more', settings: 'more', customize: 'more', saved: 'more', calendar: 'pray', profile: 'more', bookmarks: 'more', about: 'more'};
 
 async function route() {
+  view.onclick=null;
   const r = parseHash();
   if (prayerTimer && r.name !== 'pray') { clearInterval(prayerTimer); prayerTimer = null; }
   stopSpeaking();
@@ -667,7 +670,7 @@ function renderJournal(r) {
             <h3>${esc(n.title || 'Untitled')}</h3>
             <span class="meta">${new Date(n.createdAt).toLocaleDateString()}</span>
           </div>
-          ${n.ref?.label ? `<a class="ref-line" href="#/read/${n.ref.slug}/${n.ref.chapter}">${esc(n.ref.label)}</a>` : ''}
+          ${n.ref?.label ? `<a class="ref-line" href="#/read/${n.ref.slug}/${n.ref.chapter}${n.ref.verse?'?v='+n.ref.verse:''}">${esc(n.ref.label)}</a>` : ''}
           <p>${esc(n.body.length > 240 ? n.body.slice(0, 240) + '…' : n.body)}</p>
           <div class="row tight">
             <a class="btn ghost" href="#/journal/edit/${n.id}">Edit</a>
@@ -691,7 +694,7 @@ function renderJournal(r) {
       </div>
     </aside>`;
 
-  view.addEventListener('click', ev => {
+  view.onclick = ev => {
     const del = ev.target.closest('[data-delete]');
     if (!del) return;
     if (!confirm('Delete this entry?')) return;
@@ -699,7 +702,7 @@ function renderJournal(r) {
     persist();
     toast('Entry deleted');
     renderJournal(r);
-  }, {once: true});
+  };
 }
 
 /* ---------------------------------------------------------------- prayer */

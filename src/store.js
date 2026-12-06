@@ -84,6 +84,7 @@ export function normalize(raw) {
       .map(n => ({
         id: id(n.id) ?? cryptoId(),
         title: str(n.title) ? n.title.slice(0, 200) : '',
+        notebook: str(n.notebook)?n.notebook.slice(0,80):'',tags:Array.isArray(n.tags)?n.tags.filter(str).slice(0,12).map(x=>x.slice(0,40)):[],
         body: n.body.slice(0, 20000),
         ref: isObj(n.ref)&&slugOK(n.ref.slug)&&addressNumber(Number(n.ref.chapter))&&(n.ref.verse==null||addressNumber(Number(n.ref.verse))) ? {slug:n.ref.slug, chapter:Number(n.ref.chapter),
           verse: n.ref.verse == null ? null : Number(n.ref.verse), label: str(n.ref.label) ? n.ref.label : ''} : null,
