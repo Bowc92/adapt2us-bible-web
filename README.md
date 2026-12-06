@@ -17,3 +17,6 @@ WEB all-word, exact phrase and wildcard search, testament filter, exact verse de
 
 ## Creative Bible Studio
 Open `assets/studio.html` from the Bible header, Search, or a chapter. Independent SVG and Pointer Events journaling with pen pressure, highlighter, text, Scripture cards, local photo import, shapes and snapping, movable objects, multiple personalized Bibles, cover decoration and 3D preview, paper/ruling, colored folders, custom and curated paths, reading streak, browser print/PDF and JSON export/restore. Studio storage is local IndexedDB, independent of the earlier typed journal. No third-party runtime packages, no account sync, no paid services. See assets/STUDIO-NOTICE.txt for limits. Live Pages/device testing not yet verified.
+
+## Creative Studio R5
+Actual upstream Perfect Freehand 1.2.3 MIT source, full chapter page creation, object editing/duplication, encrypted local backup, optional user-provided HTTPS PocketBase snapshot service. Server code is in the private repository and is not deployed. Multi-step studio operations disable the main workspace to prevent concurrent editing during transfers and restores. See `src/vendor/perfect-freehand/UPSTREAM.json` and `assets/STUDIO-NOTICE.txt`. PDF import, complete public original-language corpus, native versions and real device testing remain pending.
