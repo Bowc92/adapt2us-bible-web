@@ -4,7 +4,7 @@ import {
   load, save, initial, normalize, cryptoId, toggleHighlight, isBookmarked, toggleBookmark,
   notesForVerse, addPrayer, togglePrayer, backupBlob, HIGHLIGHT_COLORS, THEMES, STORAGE_KEY,
 } from './store.js';
-import {loadIndex, loadChapter, loadAll, searchCorpus} from './corpus.js';
+import {loadIndex, loadChapter, loadAll, searchCorpus, loadEdition, loadEditionBook} from './corpus.js';
 
 const $ = sel => document.querySelector(sel);
 const view = $('#view');
@@ -80,6 +80,7 @@ async function route() {
   try {
     if (r.name === 'home') await renderHome();
     else if (r.name === 'read') await renderReader(r);
+    else if (r.name === 'edition') await renderBSB(r);
     else if (r.name === 'library') await renderLibrary(r);
     else if (r.name === 'search') renderSearch(r);
     else if (r.name === 'journal') renderJournal(r);
@@ -208,6 +209,16 @@ function verseOfTheDay(index) {
 
 /* ---------------------------------------------------------------- reader */
 
+async function renderBSB(r){
+ const slug=r.parts[0],chapter=Number(r.parts[1]);
+ if(!BOOK_BY_SLUG.has(slug)||!Number.isInteger(chapter)||chapter<1)throw Error('Unknown passage');
+ const book=await loadEditionBook(slug,'bsb'),verses=book.chapters[chapter-1];
+ if(!verses)throw Error('Chapter not present in BSB');
+ const body=verses.map((t,i)=>typeof t==='string'?'<p data-bsb="'+(i+1)+'"><sup>'+(i+1)+'</sup> '+esc(t)+'</p>':'').join('');
+ view.innerHTML='<p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name)+' '+chapter+'</h1><div class="row"><a class="btn" href="#/read/'+slug+'/'+chapter+'">WEB translation</a><a class="btn" href="#/search">Search Scripture</a></div><article class="passage">'+body+'</article><div class="row">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous chapter</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next chapter</a>':'')+'</div><p class="small muted">Public-domain BSB. Verse numbering is edition-specific. WEB annotations and bookmarks are not copied to BSB.</p>';
+ const v=Number(r.query.v);if(Number.isSafeInteger(v)&&v>0)requestAnimationFrame(()=>view.querySelector('[data-bsb="'+v+'"]')?.scrollIntoView({block:'center'}));
+}
+
 async function renderReader(r) {
   let slug = r.parts[0];
   let chapter = Number(r.parts[1]);
@@ -247,7 +258,7 @@ async function renderReader(r) {
         <h1 style="margin:0">${esc(book.name)} ${chapter}</h1>
       </div>
       <div class="reader-nav">
-        <a class="btn ghost" href="#/library/${slug}" aria-label="Choose chapter">Chapters</a>
+        <a class="btn ghost" href="#/library/${slug}" aria-label="Choose chapter">Chapters</a><a class="btn ghost" href="#/edition/${slug}/${chapter}">BSB translation</a>
       </div>
     </div>
     <p class="ref-line" style="margin:8px 0 18px">${chapter} of ${total}</p>
@@ -487,7 +498,7 @@ function renderSearch(r) {
       <button class="btn ghost" type="button" id="speak-search" aria-label="Speak a reference">🎙 Speak</button>
     </form>
     <div class="row" style="margin-bottom:10px">
-      <span class="small muted">World English Bible</span>
+      <label>Translation <select id="search-edition"><option value="web">WEB</option><option value="bsb">BSB</option><option value="both">Both</option></select></label>
       <label>Match <select id="search-mode"><option value="all">All words</option><option value="phrase">Exact phrase</option><option value="wildcard">Wildcard (* or ?)</option></select></label>
       <label>Testament <select id="search-testament"><option value="">Both</option><option value="OT">Old Testament</option><option value="NT">New Testament</option></select></label>
     </div>
@@ -496,7 +507,7 @@ function renderSearch(r) {
 
   const input = document.getElementById('q');
   const form = document.getElementById('search-form');
-  for(const id of ['search-mode','search-testament']) document.getElementById(id).addEventListener('change',()=>runSearch(input.value,true));
+  for(const id of ['search-edition','search-mode','search-testament']) document.getElementById(id).addEventListener('change',()=>runSearch(input.value,true));
   form.addEventListener('submit', ev => {
     ev.preventDefault();
     runSearch(input.value);
@@ -537,13 +548,13 @@ async function runSearch(rawQuery, keep = false) {
   const out = document.getElementById('results');
   if (!out) return;
   const active=()=>generation===searchGeneration&&out.isConnected;
-  const edition='web';
+  const edition=document.getElementById('search-edition')?.value??'web';
   const mode=document.getElementById('search-mode')?.value??'all';
   const testament=document.getElementById('search-testament')?.value??'';
 
   const ref = parseReference(query);
   const refHtml = ref
-    ? `<a class="card" href="#/read/${ref.slug}/${ref.chapter}${ref.verse?'?v='+ref.verse:''}" style="display:block;text-decoration:none;color:inherit;margin-bottom:14px">
+    ? `<a class="card" href="#/${edition==='bsb'?'edition':'read'}/${ref.slug}/${ref.chapter}${ref.verse?'?v='+ref.verse:''}" style="display:block;text-decoration:none;color:inherit;margin-bottom:14px">
         <p class="eyebrow">Go to passage</p><h2 style="margin:0">${esc(ref.label)}</h2>
         ${ref.exact ? '' : '<p class="muted small" style="margin:6px 0 0">Closest match to what you typed.</p>'}
       </a>`
@@ -553,11 +564,19 @@ async function runSearch(rawQuery, keep = false) {
 
   if (query.length < 2) return;
   try {
-    const books=await loadAll(p=>{const el=out.querySelector('#search-status');if(active()&&el)el.textContent='Loading WEB… '+Math.round(p*100)+'%';});
-    if(!active())return;
-    const results=searchCorpus(books,query,60,{mode,testament}).map(r=>({...r,edition}));
+    const editions=edition==='both'?['web','bsb']:[edition];
+    const results=[];
+    for(const selected of editions){
+      const books=await loadEdition(selected,p=>{
+        const el=out.querySelector('#search-status');
+        if(active()&&el)el.textContent='Loading '+selected.toUpperCase()+'… '+Math.round(p*100)+'%';
+      });
+      if(!active())return;
+      results.push(...searchCorpus(books,query,60,{mode,testament}).map(r=>({...r,edition:selected})));
+    }
     searchState.results = results;
-    const status = document.getElementById('search-status');
+    if(!active())return;
+    const status = out.querySelector('#search-status');
     if (status) status.textContent = results.length ? `${results.length}${results.length >= 60 ? '+' : ''} verses` : 'No verses matched.';
     out.insertAdjacentHTML('beforeend', `<div class="list">${results.map(res => `
       <button class="result" data-goto="${res.slug}/${res.chapter}/${res.verse}/${res.edition}">
@@ -566,7 +585,7 @@ async function runSearch(rawQuery, keep = false) {
       </button>`).join('')}</div>`);
     out.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => {
       const [slug, chapter, verse, edition] = b.dataset.goto.split('/');
-      location.hash = `#/read/${slug}/${chapter}?v=${verse}`;
+      location.hash = edition==='bsb'?`#/edition/${slug}/${chapter}?v=${verse}`:`#/read/${slug}/${chapter}?v=${verse}`;
       state.lastRead = {slug, chapter: Number(chapter), verse: Number(verse)};
       persist();
     }));
