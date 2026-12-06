@@ -1,0 +1,24 @@
+{
+  "source": "STEPBible/STEPBible-Data",
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "path": "Translators Amalgamated OT+NT/TAGNT Act-Rev - Translators Amalgamated Greek NT - STEPBible.org CC-BY.txt",
+  "blob": "08efc474124d3b243b73c1a681a244290d0ae05c",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "tokens": 221,
+  "chapters": {
+    "1": "3john-1.json"
+  },
+  "format": [
+    "source reference/type",
+    "original-language word",
+    "transliteration",
+    "English gloss",
+    "identifiers",
+    "morphology",
+    "source details",
+    "variants"
+  ],
+  "notice": "Source numbered addresses; variants retained, no independent WEB alignment."
+}

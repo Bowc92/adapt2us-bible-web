@@ -1,0 +1,36 @@
+{
+  "source": "STEPBible/STEPBible-Data",
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "path": "Translators Amalgamated OT+NT/TAGNT Act-Rev - Translators Amalgamated Greek NT - STEPBible.org CC-BY.txt",
+  "blob": "08efc474124d3b243b73c1a681a244290d0ae05c",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "tokens": 4547,
+  "chapters": {
+    "1": "2corinthians-1.json",
+    "2": "2corinthians-2.json",
+    "3": "2corinthians-3.json",
+    "4": "2corinthians-4.json",
+    "5": "2corinthians-5.json",
+    "6": "2corinthians-6.json",
+    "7": "2corinthians-7.json",
+    "8": "2corinthians-8.json",
+    "9": "2corinthians-9.json",
+    "10": "2corinthians-10.json",
+    "11": "2corinthians-11.json",
+    "12": "2corinthians-12.json",
+    "13": "2corinthians-13.json"
+  },
+  "format": [
+    "source reference/type",
+    "original-language word",
+    "transliteration",
+    "English gloss",
+    "identifiers",
+    "morphology",
+    "source details",
+    "variants"
+  ],
+  "notice": "Source numbered addresses; variants retained, no independent WEB alignment."
+}

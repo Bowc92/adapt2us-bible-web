@@ -1,0 +1,39 @@
+{
+  "source": "STEPBible/STEPBible-Data",
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "path": "Translators Amalgamated OT+NT/TAGNT Mat-Jhn - Translators Amalgamated Greek NT - STEPBible.org CC-BY.txt",
+  "blob": "3348f4ce1d1ca03405e2c3a5fd6a3cf1817fb9d6",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "tokens": 11869,
+  "chapters": {
+    "1": "mark-1.json",
+    "2": "mark-2.json",
+    "3": "mark-3.json",
+    "4": "mark-4.json",
+    "5": "mark-5.json",
+    "6": "mark-6.json",
+    "7": "mark-7.json",
+    "8": "mark-8.json",
+    "9": "mark-9.json",
+    "10": "mark-10.json",
+    "11": "mark-11.json",
+    "12": "mark-12.json",
+    "13": "mark-13.json",
+    "14": "mark-14.json",
+    "15": "mark-15.json",
+    "16": "mark-16.json"
+  },
+  "format": [
+    "source reference/type",
+    "original-language word",
+    "transliteration",
+    "English gloss",
+    "identifiers",
+    "morphology",
+    "source details",
+    "variants"
+  ],
+  "notice": "Source numbered addresses; variants retained, no independent WEB alignment."
+}

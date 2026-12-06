@@ -1,0 +1,50 @@
+{
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "source": "STEPBible/STEPBible-Data",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "books": 66,
+  "tokens": 447729,
+  "chapters": 1189,
+  "bytes": 49113878,
+  "sources": [
+    {
+      "path": "Translators Amalgamated OT+NT/TAGNT Act-Rev - Translators Amalgamated Greek NT - STEPBible.org CC-BY.txt",
+      "blob": "08efc474124d3b243b73c1a681a244290d0ae05c",
+      "books": 23,
+      "tokens": 75111
+    },
+    {
+      "path": "Translators Amalgamated OT+NT/TAGNT Mat-Jhn - Translators Amalgamated Greek NT - STEPBible.org CC-BY.txt",
+      "blob": "3348f4ce1d1ca03405e2c3a5fd6a3cf1817fb9d6",
+      "books": 4,
+      "tokens": 66984
+    },
+    {
+      "path": "Translators Amalgamated OT+NT/TAHOT Gen-Deu - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+      "blob": "c691187517bec96b56029fecf136ed33369133ca",
+      "books": 5,
+      "tokens": 79990
+    },
+    {
+      "path": "Translators Amalgamated OT+NT/TAHOT Jos-Est - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+      "blob": "0e3bf9b272ce086ee4f30518e08e257255ced550",
+      "books": 12,
+      "tokens": 107252
+    },
+    {
+      "path": "Translators Amalgamated OT+NT/TAHOT Job-Sng - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+      "blob": "afcfc456431ab760f239bf77bee6cb9b9892e590",
+      "books": 5,
+      "tokens": 39086
+    },
+    {
+      "path": "Translators Amalgamated OT+NT/TAHOT Isa-Mal - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+      "blob": "745a7241bf5aaf131155e3a6831a827c476eb3ee",
+      "books": 17,
+      "tokens": 79306
+    }
+  ],
+  "notice": "Counts are retained source rows, not unique words. Source numbered addresses; independent English alignment and pronunciation audio not provided."
+}
