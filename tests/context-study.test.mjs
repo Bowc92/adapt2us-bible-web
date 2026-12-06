@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {strongNumber,strongShard} from '../src/context-study.js';
+test('contextual dictionary normalizes identifiers and rejects invalid input',()=>{assert.equal(strongNumber('g0026'),'G26');assert.equal(strongShard('H7225'),'H7');assert.equal(strongNumber('G0'),null);assert.equal(strongShard('../private'),null);});

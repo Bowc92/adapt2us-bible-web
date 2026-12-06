@@ -1,5 +1,5 @@
 {
-  "release": "public-full-ui-r11-mobile-reader",
+  "release": "public-full-ui-r12-context-study",
   "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
@@ -7,5 +7,5 @@
   "studyDataNote": "All 1390 licensed commentary, concordance and interlinear files matched the private distribution Git blob hashes at public commit d61977090f5e936ae9a41b38c48c3d09e7bd1460. Source coverage restored; runtime validation and live deployment remain pending.",
   "nativeBuildsVerified": false,
   "studyDataSourceCommit": "d61977090f5e936ae9a41b38c48c3d09e7bd1460",
-  "uiNote": "Permanent navigation, native passage picker, direct reader tools, mobile contextual panel and non-destructive verse actions. Device testing and live deployment pending."
+  "uiNote": "Inline Strong lexicon and cross-reference previews, original-language word drill-down, adjustable auto-scroll, native verse sharing; browser and live deployment verification pending."
 }
