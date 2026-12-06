@@ -1,13 +1,13 @@
 {
-  "name": "ADAPT2US Ministries \u00b7 Bible",
+  "name": "ADAPT2US Ministries · Bible",
   "short_name": "ADAPT2US",
   "description": "Your Bible. Your pace. Your way. Read, understand, reflect and pray, offline.",
   "start_url": "./index.html#/home",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#071634",
-  "theme_color": "#071634",
+  "orientation": "any",
+  "background_color": "#f7f1e5",
+  "theme_color": "#f7f1e5",
   "categories": [
     "books",
     "lifestyle",
@@ -32,5 +32,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "./"
 }
