@@ -134,7 +134,7 @@ async function route() {
     view.innerHTML = `<h1>Something went wrong</h1><p class="muted">${esc(err.message)}</p>
       <a class="btn" href="#/home">Back home</a>`;
   }
-  window.scrollTo({top: 0});
+  if(!['read','edition'].includes(r.name))window.scrollTo({top: 0});
 }
 
 const notFound = () => `<h1>Not found</h1><p class="muted">That page does not exist.</p><a class="btn" href="#/home">Back home</a>`;
@@ -291,7 +291,9 @@ async function renderReader(r) {
   if (!BOOK_BY_SLUG.has(slug) || !Number.isInteger(chapter) || chapter < 1) throw new Error('Unknown passage');
 
   view.innerHTML = `<p class="muted">Loading ${esc(bookName(slug))} ${chapter}…</p>`;
+  const requestHash=location.hash;
   const {book, verses} = await loadChapter(slug, chapter);
+  if(location.hash!==requestHash)return;
   current = {slug, chapter, verses};
 
   state.lastRead = {slug, chapter, verse: state.lastRead?.slug === slug && state.lastRead?.chapter === chapter ? state.lastRead.verse : null};
@@ -310,7 +312,8 @@ async function renderReader(r) {
 
   const adapt=readAdapt();
   const sectionSize=5,sectionCount=Math.max(1,Math.ceil(verses.length/sectionSize));
-  const section=Math.min(sectionCount-1,Math.max(0,Math.floor(Number(r.query.section)||0)));
+  const targetVerse=Number(r.query.v)||state.lastRead?.verse;
+  const section=Math.min(sectionCount-1,Math.max(0,r.query.section!==undefined?Math.floor(Number(r.query.section)||0):targetVerse?Math.floor((targetVerse-1)/sectionSize):0));
   const chapterMarks = verses.reduce((n, _t, i) => n + (state.highlights[verseKey(slug, chapter, i + 1)] ? 1 : 0), 0);
   const chapterNotes = verses.reduce((n, _t, i) => n + (notesForVerse(state, slug, chapter, i + 1).length ? 1 : 0), 0);
 
@@ -327,6 +330,7 @@ async function renderReader(r) {
       </div>
     </div>
     <p class="ref-line" style="margin:8px 0 18px">${chapter} of ${total}</p>
+    <div class="reader-quick" aria-label="Reading controls"><button class="btn" id="focus-read" aria-pressed="false">Focus</button><button class="btn" id="parallel-read" aria-pressed="false">Compare WEB / BSB</button><button class="btn" id="study-read">Study verse</button><button class="btn" id="stop-read">Stop audio</button></div><p id="compare-status" class="small muted" role="status"></p>
     <article class="passage" id="passage">${body}</article>
     <details class="panel"><summary>Human-narrated audio (WEB Classic)</summary><p class="small muted">Winfred W. Henson · eBible.org. Audio may reflect a different WEB revision. Streaming needs internet; no request is sent until you choose play.</p><button class="btn" id="recorded-play">Load recorded chapter</button><audio id="recorded-audio" controls preload="none" hidden></audio><p id="recorded-status" role="status"></p><a href="${AUDIO_ROOT}" target="_blank" rel="noopener noreferrer">Full source audio library</a></details>
     ${adapt.oneSection?`<div class="row"><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.max(0,section-1)}">Previous section</a><span class="small">Section ${section+1} of ${sectionCount}</span><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.min(sectionCount-1,section+1)}">Next section</a></div>`:""}
@@ -360,7 +364,7 @@ async function renderReader(r) {
   if(adapt.oneSection)for(const v of document.querySelectorAll('#passage [data-v]'))v.hidden=Math.floor((Number(v.dataset.v)-1)/sectionSize)!==section;
   document.getElementById('passage').addEventListener('click', ev => {
     const v = ev.target.closest('.v');
-    if (v) openVerseSheet(Number(v.dataset.v));
+    if (v && !window.getSelection()?.toString()) openVerseSheet(Number(v.dataset.v));
   });
   document.getElementById('passage').addEventListener('keydown', ev => {
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
@@ -370,6 +374,15 @@ async function renderReader(r) {
   document.getElementById('listen-chapter').addEventListener('click', () => {document.getElementById('recorded-audio')?.pause();speakChapter(0);});
   document.getElementById('recorded-play').onclick=async()=>{const out=document.getElementById('recorded-status'),player=document.getElementById('recorded-audio');try{const r=await fetch('data/audio/manifest.json');if(!r.ok)throw Error('Audio index not available.');const url=audioUrl(await r.json(),slug,chapter);if(!url)throw Error('Chapter not in the verified local audio index. Open the source library or use device read-aloud.');stopSpeaking();player.src=url;player.hidden=false;player.onplay=()=>stopSpeaking();player.onerror=()=>{out.textContent='Recording unavailable; use device read-aloud or open the source library.';};out.textContent='Recorded chapter ready. Press play on the audio controls.';}catch(e){out.textContent=e.message;}};
 
+  const focus=$('#focus-read'),compare=$('#parallel-read'),passage=$('#passage');let compareRun=0;
+  focus.onclick=()=>{const on=focus.getAttribute('aria-pressed')!=='true';focus.setAttribute('aria-pressed',String(on));view.classList.toggle('reader-focus',on);};
+  compare.onclick=async()=>{const run=++compareRun,on=compare.getAttribute('aria-pressed')!=='true';compare.setAttribute('aria-pressed',String(on));
+    if(!on){for(const row of passage.querySelectorAll('.parallel-row'))row.replaceWith(row.querySelector('.v'));passage.classList.remove('is-parallel');$('#compare-status').textContent='';return;}
+    $('#compare-status').textContent='Loading comparison…';try{const b=await loadEditionBook(slug,'bsb');if(run!==compareRun||!passage.isConnected)return;const rows=b.chapters[chapter-1];if(!Array.isArray(rows))throw Error('Chapter unavailable');
+    for(const v of [...passage.querySelectorAll(':scope > .v')]){const n=Number(v.dataset.v),wrap=document.createElement('div'),alt=document.createElement('span');wrap.className='parallel-row';wrap.hidden=v.hidden;alt.className='parallel-text';alt.textContent=typeof rows[n-1]==='string'?rows[n-1]:'No text at this numbered address';v.replaceWith(wrap);wrap.append(v,alt);}passage.classList.add('is-parallel');$('#compare-status').textContent='WEB / BSB · paired by verse number; translation versification can differ.';
+    }catch(e){if(run===compareRun&&passage.isConnected){compare.setAttribute('aria-pressed','false');$('#compare-status').textContent=e.message;}}};
+  $('#study-read').onclick=()=>{if(view.classList.contains('reader-focus'))focus.click();let n=Number(state.lastRead?.verse)||Number(r.query.v)||1;n=Math.max(1,Math.min(verses.length,n));if(typeof verses[n-1]!=='string')n=verses.findIndex(t=>typeof t==='string')+1;if(n>0)renderDockedStudy(slug,chapter,n,verses);};
+  $('#stop-read').onclick=()=>{stopSpeaking();$('#recorded-audio')?.pause();};
   if (r.query.listen === '1') speakChapter(0);
   const requestedVerse=Number(r.query.v)||state.lastRead?.verse;
   if (requestedVerse) {
@@ -381,6 +394,7 @@ async function renderReader(r) {
 function openVerseSheet(verse) {
   const {slug, chapter, verses} = current;
   const text = verses[verse - 1] ?? '';
+  state.lastRead={slug,chapter,verse};persist();
   const k = verseKey(slug, chapter, verse);
   const marked = state.highlights[k];
   const bookmarked = isBookmarked(state, slug, chapter, verse);
@@ -403,7 +417,7 @@ function openVerseSheet(verse) {
       <div class="stack">
         <button class="btn wide" data-action="annotate">Annotate words or phrase</button><button class="btn wide" data-action="range">Annotate verse range</button><button class="btn wide" data-action="dock">Open docked study</button>
         <button class="btn wide" data-action="bookmark">${bookmarked ? 'Remove bookmark' : 'Bookmark verse'}</button>
-        <a class="btn wide" href="#/journal/new/${slug}/${chapter}/${verse}">Write a note</a>
+        <a class="btn wide" href="#/journal/new/${slug}/${chapter}/${verse}">Write a note</a><a class="btn wide" href="assets/studio.html?slug=${slug}&amp;chapter=${chapter}&amp;edition=web&amp;verse=${verse}">Draw / journal this verse</a>
         <a class="btn wide" href="#/understand/${slug}/${chapter}/${verse}">Explain this verse</a>
         <button class="btn wide" data-action="listen">Listen to verse</button>
         <button class="btn wide ghost" data-action="copy">Copy verse</button>
