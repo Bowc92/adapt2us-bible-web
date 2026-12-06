@@ -1,13 +1,13 @@
 // Cache the full WEB corpus before activating a new release.
 const PREFIX = 'adapt2us-bible-';
-const VERSION = PREFIX + 'public-full-ui-r8-unified-workspace';
+const VERSION = PREFIX + 'public-full-ui-r9-journal-study';
 const INTERLINEAR_PACK=PREFIX+'interlinear-5de0a47f';
 const PACK_ROOT='data/study/interlinear/';
 const PACK_MARKER=new URL(PACK_ROOT+'__offline_complete__',self.registration.scope).href;
 const SHELL = [
-  './', './index.html', './ministries/', './ministries/index.html', './manifest.webmanifest', './assets/icon.svg',
+  './', './index.html', './ministries/index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/icon-180.png', './assets/icon-192.png', './assets/icon-512.png',
-  './assets/apple-touch-icon.png', './src/styles.css', './src/app.js','./src/workspace.js',
+  './assets/apple-touch-icon.png', './src/styles.css', './src/app.js','./src/workspace.js','./src/journal-sections.js','./src/journal-marks.js',
   './src/books.js', './src/reference.js', './src/store.js', './src/corpus.js',
   './src/merge.js','./src/audio.js','./data/audio/manifest.json','./src/study.js', './src/calendar.js', './src/domain.js', './src/annotations.js', './src/sync.js', './src/native-reminders.js', './data/corpus/index.json','./assets/word-study.html','./src/word-study.js','./src/word-study-model.js','./assets/studio.html','./src/studio.css','./src/studio-model.js','./src/journal-studio.js','./src/studio-crypto.js','./src/studio-api.js','./src/vendor/perfect-freehand/stroke.js','./src/vendor/perfect-freehand/LICENSE','./src/vendor/perfect-freehand/UPSTREAM.json','./assets/STUDIO-NOTICE.txt','./assets/sermon.html','./src/sermon.css','./src/sermon-model.js','./src/sermon-quotations.js','./src/sermon.js','./src/church-api.js','./src/sermon-audio.js','./src/sermon-worklet.js'
 ];
@@ -15,7 +15,7 @@ self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(VERSION);
     try {
-      await cache.addAll(SHELL);
+      await cache.addAll(SHELL.map(path=>new Request(path,{cache:'reload'})));
       const response = await cache.match('./data/corpus/index.json');
       const index = await response.json();
       if (index.books.length !== 66 || new Set(index.books.map(b => b.slug)).size !== 66 ||
@@ -29,7 +29,7 @@ self.addEventListener('install', event => {
         ...Array.from({length:9},(_,i)=>'./data/study/strongs/H'+i+'.json')
       ];
       const files = [...index.books.flatMap(b=>['./data/corpus/web/'+b.slug+'.json','./data/corpus/bsb/'+b.slug+'.json']),'./data/corpus/bsb/manifest.json'];
-      for(let i=0;i<files.length;i+=8) await cache.addAll(files.slice(i,i+8));
+      for(let i=0;i<files.length;i+=8) await cache.addAll(files.slice(i,i+8).map(path=>new Request(path,{cache:'reload'})));
       // Study data is fetched and cached on demand while public transfer is incomplete.
     } catch (error) {
       await caches.delete(VERSION);
