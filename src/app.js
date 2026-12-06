@@ -108,11 +108,13 @@ async function route() {
   if (prayerTimer && r.name !== 'pray') { clearInterval(prayerTimer); prayerTimer = null; }
   stopSpeaking();
   const tab = TAB_FOR[r.name] ?? 'home';
-  document.querySelectorAll('.tabbar a').forEach(a => {
+  document.querySelectorAll('[data-tab]').forEach(a => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   view.className = '';
+  document.body.dataset.route=r.name;
+  const priorSheet=$('#sheet');priorSheet.hidden=true;priorSheet.innerHTML='';priorSheet.onclick=null;
   try {
     if (r.name === 'home') await renderHome();
     else if (r.name === 'read') await renderReader(r);
@@ -270,9 +272,9 @@ function renderRangeEditor(ref,verses,first){
  const sheet=$('#sheet');sheet.onclick=null;sheet.hidden=false;const options='<option value="">None</option>'+ANNOTATION_COLORS.map(c=>'<option value="'+c+'">'+c+'</option>').join('');sheet.innerHTML='<div class="sheet-card" role="dialog" aria-modal="true" aria-label="Annotate verse range"><h2>Annotate verse range</h2><form class="stack"><label>First verse<input type="number" name="first" min="1" max="'+verses.length+'" value="'+first+'" required></label><label>Last verse<input type="number" name="last" min="1" max="'+verses.length+'" value="'+first+'" required></label><label>Text color<select name="foreground">'+options+'</select></label><label>Background<select name="background">'+options+'</select></label><label>Category<input name="category" maxlength="80"></label><button class="btn primary">Apply range</button></form><button class="btn" data-undo>Undo</button><button class="btn" data-close>Close</button><p role="status"></p></div>';let undo=null;const out=sheet.querySelector('[role=status]');sheet.querySelector('form').onsubmit=ev=>{ev.preventDefault();try{const f=new FormData(ev.target),rows=createRangeAnnotations(ref,verses,Number(f.get('first')),Number(f.get('last')),f.get('foreground'),f.get('background'),f.get('category'),cryptoId);if(state.annotations.length+rows.length>5000)throw Error('Annotation limit reached.');undo=[...state.annotations];state.annotations.push(...rows);persist();out.textContent='Saved '+rows.length+' verse marks.';}catch(e){out.textContent=e.message;}};sheet.querySelector('[data-undo]').onclick=()=>{if(undo){state.annotations=undo;undo=null;persist();out.textContent='Range change undone.';}};sheet.querySelector('[data-close]').onclick=()=>{sheet.hidden=true;sheet.innerHTML='';route();};
 }
 function renderDockedStudy(slug,chapter,verse,verses,mode='study'){
- const aside=view.querySelector('aside');if(!aside)return;aside.querySelector('#docked-study')?.remove();
+ const aside=view.querySelector('aside');if(!aside)return;const previous=aside.querySelector('#docked-study');if(previous?.querySelector('textarea[name=body]')?.value.trim()&&!confirm('Discard the unsaved reflection for this verse?'))return;previous?.remove();
  const panel=document.createElement('section');panel.id='docked-study';panel.className='panel';const text=verses[verse-1],label=formatReference({slug,chapter,verse});
- panel.innerHTML='<div class="row"><h2>Verse workspace</h2><button class="btn" data-close-dock>Close</button></div><p class="ref-line">'+esc(label)+'</p><p>'+esc(text)+'</p><div class="row"><button class="btn" data-mode="study">Study</button><button class="btn" data-mode="note">Journal</button><button class="btn" data-mode="ink">Handwrite</button></div><div data-study-area></div><div data-ink-area hidden></div><div data-note-area hidden><form class="stack"><label>Notebook<input name="notebook" maxlength="80" list="note-sections" value="Bible Study"></label><datalist id="note-sections">'+journalSections(state.notes).map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist><label>Reflection<textarea name="body" required maxlength="20000"></textarea></label><button class="btn primary">Save reflection</button><p role="status"></p></form><div data-linked-notes></div></div>';
+ panel.innerHTML='<div class="verse-workspace-head"><h2>Verse workspace</h2><button class="btn" data-close-dock>Done</button></div><p class="ref-line">'+esc(label)+'</p><p>'+esc(text)+'</p><div class="row"><button class="btn" data-mode="study">Study</button><button class="btn" data-mode="note">Journal</button><button class="btn" data-mode="ink">Handwrite</button></div><div data-study-area></div><div data-ink-area hidden></div><div data-note-area hidden><form class="stack"><label>Notebook<input name="notebook" maxlength="80" list="note-sections" value="Bible Study"></label><datalist id="note-sections">'+journalSections(state.notes).map(n=>'<option value="'+esc(n)+'"></option>').join('')+'</datalist><label>Reflection<textarea name="body" required maxlength="20000"></textarea></label><button class="btn primary">Save reflection</button><p role="status"></p></form><div data-linked-notes></div></div>';
  aside.prepend(panel);const study=panel.querySelector('[data-study-area]'),note=panel.querySelector('[data-note-area]'),form=note.querySelector('form');const refreshNotes=()=>{note.querySelector('[data-linked-notes]').innerHTML=notesForVerse(state,slug,chapter,verse).map(n=>'<article class="item"><strong>'+esc(n.title||'Reflection')+'</strong><p>'+esc(n.body)+'</p></article>').join('');};refreshNotes();
  const setMode=m=>{study.hidden=m!=='study';note.hidden=m!=='note';const ink=panel.querySelector('[data-ink-area]');ink.hidden=m!=='ink';if(m==='ink')mountReaderInk(ink,{edition:'web',slug,chapter,verse},label);for(const b of panel.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===m));};setMode(mode);panel.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
  panel.querySelector('[data-close-dock]').onclick=()=>{if(form.elements.body.value.trim()&&!confirm('Close without saving this reflection?'))return;panel.remove();};
@@ -286,7 +288,7 @@ function renderDockedStudy(slug,chapter,verse,verses,mode='study'){
  const comm=section('Matthew Henry commentary');load(comm,json('data/study/commentary/'+slug+'.json'),(d,o)=>{const entries=d.filter(e=>(e.c1===chapter&&e.c2===chapter&&e.v1===0&&e.v2===0)||((chapter>e.c1||chapter===e.c1&&verse>=e.v1)&&(chapter<e.c2||chapter===e.c2&&verse<=e.v2)));o.textContent=entries.map(e=>e.text).join('\n\n')||'No commentary at this address.';});
  const original=section('Hebrew / Greek interlinear');load(original,json('data/study/interlinear/'+slug+'.manifest.json').then(m=>{const name=m.chapters?.[chapter];if(name!==slug+'-'+chapter+'.json')throw Error('Unavailable');return json('data/study/interlinear/'+name);}), (d,o)=>{o.replaceChildren();for(const w of d[chapter+'.'+verse]??[]){const p=document.createElement('p');p.textContent=[w[1],w[3],w[4],w[5]].filter(Boolean).join(' · ');o.append(p);}if(!o.children.length)o.textContent='No source words at this address.';});
  const footer=document.createElement('p');footer.className='small muted';footer.textContent='Source addresses may differ between translations. OpenBible.info cross-references; STEPBible.org / Tyndale House Cambridge CC BY 4.0; Matthew Henry public-domain commentary. Commentary is interpretation, not Scripture.';study.append(footer);
- if(matchMedia('(max-width: 1080px)').matches)panel.scrollIntoView({block:'start'});
+ panel.querySelector('[data-close-dock]').focus({preventScroll:true});
 }
 async function renderAlternateEdition(r){
  const slug=r.parts[0],chapter=Number(r.parts[1]);
@@ -294,10 +296,23 @@ async function renderAlternateEdition(r){
  const book=await loadEditionBook(slug,'bsb'),verses=book.chapters[chapter-1];
  if(!verses)throw Error('Chapter not available in BSB');
  view.innerHTML='<a class="ref-line" href="#/read/'+slug+'/'+chapter+'">← World English Bible</a><p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name+' '+chapter)+'</h1><a class="btn" href="assets/studio.html?slug='+slug+'&amp;chapter='+chapter+'&amp;edition=bsb">Journal this chapter</a><article class="passage">'+verses.map((v,i)=>typeof v==='string'?'<p data-bsb="'+(i+1)+'"><sup>'+(i+1)+'</sup> '+renderAnnotatedVerse(v,{edition:'bsb',slug,chapter,verse:i+1})+' <button class="btn ghost" data-bsb-annotation="'+(i+1)+'">Annotate</button></p>':'').join('')+'</article><div class="row">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next</a>':'')+'</div><p class="small muted">BSB public domain. Verse addresses and annotations are edition-specific; WEB bookmarks are not copied across editions.</p>';
+ const pick=document.createElement('button');pick.className='btn';pick.textContent='Choose passage / translation';pick.onclick=()=>openPassagePicker({slug,chapter,verse:Number(r.query.v)||1,edition:'bsb'});view.prepend(pick);
  const range=document.createElement('button');range.className='btn';range.textContent='Annotate verse range';range.onclick=()=>renderRangeEditor({edition:'bsb',slug,chapter},verses,1);view.append(range);
  view.querySelectorAll('[data-bsb-annotation]').forEach(b=>b.onclick=()=>{const verse=Number(b.dataset.bsbAnnotation);renderAnnotationEditor({edition:'bsb',slug,chapter,verse},verses[verse-1]);});
  const inkButton=document.createElement('button');inkButton.className='btn';inkButton.textContent='Handwrite beside verse';const inkHost=document.createElement('section');inkHost.className='panel';inkHost.hidden=true;const openInk=()=>{const v=Number(r.query.v)||1;if(!Number.isInteger(v)||typeof verses[v-1]!=='string')return;inkHost.hidden=false;mountReaderInk(inkHost,{edition:'bsb',slug,chapter,verse:v},formatReference({slug,chapter,verse:v}));};inkButton.onclick=openInk;view.prepend(inkButton,inkHost);if(r.query.ink==='1')openInk();
  if(/^\d+$/.test(r.query.v??''))view.querySelector('[data-bsb="'+Number(r.query.v)+'"]')?.scrollIntoView({block:'center'});
+}
+
+
+function openPassagePicker(ref){
+ const dialog=document.getElementById('passage-dialog'),book=dialog.querySelector('[name=book]'),chapter=dialog.querySelector('[name=chapter]'),verse=dialog.querySelector('[name=verse]'),edition=dialog.querySelector('[name=edition]'),go=dialog.querySelector('[type=submit]'),status=dialog.querySelector('[role=status]');let serial=0,chapters=[];
+ book.replaceChildren(...BOOKS.map(b=>new Option(b.name,b.slug)));book.value=ref.slug;edition.value=ref.edition;
+ function fillVerses(preferred=1){const vs=chapters[Number(chapter.value)-1]||[];verse.replaceChildren(...vs.map((t,i)=>typeof t==='string'?new Option(String(i+1),String(i+1)):null).filter(Boolean));if([...verse.options].some(o=>Number(o.value)===preferred))verse.value=String(preferred);go.disabled=!verse.options.length;}
+ async function refresh(c=1,v=1){const run=++serial;go.disabled=true;status.textContent='Loading passage…';try{const b=await loadEditionBook(book.value,edition.value);if(run!==serial||!dialog.open)return;chapters=b.chapters;chapter.replaceChildren(...chapters.map((_,i)=>new Option(String(i+1),String(i+1))));chapter.value=String(Math.min(Math.max(c,1),chapters.length));fillVerses(v);status.textContent='';}catch(e){if(run===serial)status.textContent=e.message;}}
+ book.onchange=()=>refresh();edition.onchange=()=>refresh(Number(chapter.value)||1,Number(verse.value)||1);chapter.onchange=()=>fillVerses();
+ dialog.querySelector('[data-picker-cancel]').onclick=()=>dialog.close();
+ dialog.querySelector('form').onsubmit=e=>{e.preventDefault();if(go.disabled)return;const n=Number(chapter.value),v=Number(verse.value);if(!BOOK_BY_SLUG.has(book.value)||typeof chapters[n-1]?.[v-1]!=='string')return;const hash='#/'+(edition.value==='bsb'?'edition':'read')+'/'+book.value+'/'+n+'?v='+v;dialog.close();if(location.hash===hash)route();else location.hash=hash;};
+ dialog.showModal();refresh(ref.chapter,ref.verse);
 }
 
 async function renderReader(r) {
@@ -345,12 +360,12 @@ async function renderReader(r) {
         <h1 style="margin:0">${esc(book.name)} ${chapter}</h1>
       </div>
       <div class="reader-nav">
-        <a class="btn ghost" href="#/library/${slug}" aria-label="Choose chapter">Chapters</a><a class="btn" href="assets/studio.html?slug=${slug}&amp;chapter=${chapter}&amp;edition=web">Journal this chapter</a><a class="btn ghost" href="#/edition/${slug}/${chapter}">BSB</a>
+        <button class="btn" id="passage-picker" aria-label="Choose book, chapter or verse">${esc(book.name)} ${chapter} ▾</button><button class="btn ghost" id="version-picker">WEB ▾</button>
       </div>
     </div>
     <p class="ref-line" style="margin:8px 0 18px">${chapter} of ${total}</p>
-    <div class="reader-quick" aria-label="Reading controls"><button class="btn" id="focus-read" aria-pressed="false">Focus</button><button class="btn" id="parallel-read" aria-pressed="false">Compare WEB / BSB</button><button class="btn" id="study-read">Study verse</button><button class="btn" id="stop-read">Stop audio</button></div><p id="compare-status" class="small muted" role="status"></p>
-    <article class="passage" id="passage">${body}</article>
+    <div class="reader-quick" aria-label="Reading controls"><button class="btn" id="study-read">Study</button><button class="btn" id="note-read">Note</button><button class="btn" id="ink-read">Pen</button><button class="btn" id="parallel-read" aria-pressed="false">Compare</button><button class="btn" id="focus-read" aria-pressed="false">Focus</button><button class="btn" id="play-read">Listen</button><button class="btn" id="stop-read">Stop</button></div><p id="compare-status" class="small muted" role="status"></p>
+    <article class="passage" id="passage">${body}</article><div class="row chapter-footer"><a class="btn" href="assets/studio.html?slug=${slug}&amp;chapter=${chapter}&amp;edition=web">Creative chapter page</a><a class="btn ghost" href="#/customize">Text &amp; appearance</a></div>
     <details class="panel"><summary>Human-narrated audio (WEB Classic)</summary><p class="small muted">Winfred W. Henson · eBible.org. Audio may reflect a different WEB revision. Streaming needs internet; no request is sent until you choose play.</p><button class="btn" id="recorded-play">Load recorded chapter</button><audio id="recorded-audio" controls preload="none" hidden></audio><p id="recorded-status" role="status"></p><a href="${AUDIO_ROOT}" target="_blank" rel="noopener noreferrer">Full source audio library</a></details>
     ${adapt.oneSection?`<div class="row"><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.max(0,section-1)}">Previous section</a><span class="small">Section ${section+1} of ${sectionCount}</span><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.min(sectionCount-1,section+1)}">Next section</a></div>`:""}
     <div class="verse-tools">
@@ -400,12 +415,16 @@ async function renderReader(r) {
     $('#compare-status').textContent='Loading comparison…';try{const b=await loadEditionBook(slug,'bsb');if(run!==compareRun||!passage.isConnected)return;const rows=b.chapters[chapter-1];if(!Array.isArray(rows))throw Error('Chapter unavailable');
     for(const v of [...passage.querySelectorAll(':scope > .v')]){const n=Number(v.dataset.v),wrap=document.createElement('div'),alt=document.createElement('span');wrap.className='parallel-row';wrap.hidden=v.hidden;alt.className='parallel-text';alt.textContent=typeof rows[n-1]==='string'?rows[n-1]:'No text at this numbered address';v.replaceWith(wrap);wrap.append(v,alt);}passage.classList.add('is-parallel');$('#compare-status').textContent='WEB / BSB · paired by verse number; translation versification can differ.';
     }catch(e){if(run===compareRun&&passage.isConnected){compare.setAttribute('aria-pressed','false');$('#compare-status').textContent=e.message;}}};
-  $('#study-read').onclick=()=>{if(view.classList.contains('reader-focus'))focus.click();let n=Number(state.lastRead?.verse)||Number(r.query.v)||1;n=Math.max(1,Math.min(verses.length,n));if(typeof verses[n-1]!=='string')n=verses.findIndex(t=>typeof t==='string')+1;if(n>0)renderDockedStudy(slug,chapter,n,verses);};
+  const activeVerse=()=>{let n=Number(state.lastRead?.verse)||Number(r.query.v)||1;n=Math.max(1,Math.min(verses.length,n));return typeof verses[n-1]==='string'?n:verses.findIndex(t=>typeof t==='string')+1;};
+  for(const [id,mode] of [['study-read','study'],['note-read','note'],['ink-read','ink']])$('#'+id).onclick=()=>{if(view.classList.contains('reader-focus'))focus.click();const n=activeVerse();if(n>0)renderDockedStudy(slug,chapter,n,verses,mode);};
+  $('#play-read').onclick=()=>{document.getElementById('recorded-audio')?.pause();speakChapter(Math.max(0,activeVerse()-1));};
+  for(const id of ['passage-picker','version-picker'])$('#'+id).onclick=()=>openPassagePicker({slug,chapter,verse:activeVerse(),edition:'web'});
   $('#stop-read').onclick=()=>{stopSpeaking();$('#recorded-audio')?.pause();};
   if (r.query.listen === '1') speakChapter(0);
   const requestedVerse=Number(r.query.v)||state.lastRead?.verse;
   if(r.query.ink==='1'&&requestedVerse&&typeof verses[requestedVerse-1]==='string')renderDockedStudy(slug,chapter,requestedVerse,verses,'ink');
-  if (requestedVerse) {
+  if (requestedVerse && Number.isInteger(requestedVerse) && typeof verses[requestedVerse-1]==='string') {
+    state.lastRead={slug,chapter,verse:requestedVerse};persist();
     const target = document.querySelector(`.v[data-v="${requestedVerse}"]`);
     target?.scrollIntoView({block: 'center'});
   }
@@ -435,9 +454,9 @@ function openVerseSheet(verse) {
         <button class="swatch none" data-color="" aria-pressed="${!marked}" aria-label="No highlight">None</button>
       </div>
       <div class="stack">
-        <button class="btn wide" data-action="annotate">Annotate words or phrase</button><button class="btn wide" data-action="range">Annotate verse range</button><button class="btn wide" data-action="dock">Open docked study</button>
+        <button class="btn wide" data-action="annotate">Annotate words or phrase</button><button class="btn wide" data-action="range">Annotate verse range</button><button class="btn wide" data-action="dock">Study this verse</button>
         <button class="btn wide" data-action="bookmark">${bookmarked ? 'Remove bookmark' : 'Bookmark verse'}</button>
-        <button class="btn wide" data-action="quick-note">Write a note beside Scripture</button><button class="btn wide" data-action="ink">Handwrite beside Scripture</button>
+        <button class="btn wide" data-action="quick-note">Write note</button><button class="btn wide" data-action="ink">Handwrite</button>
         <a class="btn wide" href="#/understand/${slug}/${chapter}/${verse}">Explain this verse</a>
         <button class="btn wide" data-action="listen">Listen to verse</button>
         <button class="btn wide ghost" data-action="copy">Copy verse</button>
@@ -448,7 +467,7 @@ function openVerseSheet(verse) {
       </div>` : ''}
     </div>`;
 
-  const close = () => { sheet.hidden = true; sheet.innerHTML = ''; sheet.onclick=null; };
+  const close = () => { sheet.hidden = true; sheet.innerHTML = ''; sheet.onclick=null; document.querySelector('#passage [data-v="'+verse+'"]')?.focus({preventScroll:true}); };
   sheet.onclick = ev => {
     if (ev.target === sheet || ev.target.closest('[data-close]')) return close();
     const swatch = ev.target.closest('[data-color]');
@@ -458,13 +477,13 @@ function openVerseSheet(verse) {
       persist();
       close();
       toast(state.highlights[k] ? 'Highlight saved to Journal → Highlights' : 'Highlight removed');
-      return route();
+      const el=document.querySelector('#passage [data-v="'+verse+'"]');if(el){if(state.highlights[k])el.dataset.mark=state.highlights[k];else delete el.dataset.mark;}return;
     }
     const action = ev.target.closest('[data-action]')?.dataset.action;
     if(action==='annotate'){close();renderAnnotationEditor({edition:'web',slug,chapter,verse},text);return;}
     if(action==='range'){close();renderRangeEditor({edition:'web',slug,chapter},verses,verse);return;}
     if(action==='dock'||action==='quick-note'||action==='ink'){close();if(view.classList.contains('reader-focus'))document.getElementById('focus-read')?.click();renderDockedStudy(slug,chapter,verse,verses,action==='ink'?'ink':action==='quick-note'?'note':'study');return;}
-    if (action === 'bookmark') { toggleBookmark(state, slug, chapter, verse); persist(); close(); toast(bookmarked ? 'Bookmark removed' : 'Bookmarked'); route(); }
+    if (action === 'bookmark') { toggleBookmark(state, slug, chapter, verse); persist(); close(); const el=document.querySelector('#passage [data-v="'+verse+'"]');if(el)el.toggleAttribute('data-bookmarked',!bookmarked);toast(bookmarked ? 'Bookmark removed' : 'Bookmarked'); }
     if (action === 'listen') { close(); speakText(text); }
     if (action === 'copy') {
       navigator.clipboard?.writeText(`${text} (${formatReference({slug, chapter, verse})} WEB)`)
