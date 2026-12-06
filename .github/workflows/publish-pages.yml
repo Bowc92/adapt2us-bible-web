@@ -26,7 +26,7 @@ jobs:
       - name: Package public runtime only
         run: |
           mkdir -p _site
-          cp index.html sw.js manifest.webmanifest RELEASE.json .nojekyll _site/
+          cp index.html sw.js manifest.webmanifest RELEASE.json account-config.json .nojekyll _site/
           cp -R assets src data ministries _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

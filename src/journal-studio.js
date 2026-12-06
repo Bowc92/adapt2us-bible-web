@@ -1,3 +1,4 @@
+import {parentAccount} from './account-client.js';
 import {StudioServer} from './studio-api.js';
 import {encryptStudio,decryptStudio} from './studio-crypto.js';
 import {inkPath,brushStyle,BRUSHES,PALETTE,addSamples} from './ink-engine.js';
@@ -100,11 +101,11 @@ async function backupPass(title){return form(title,[{name:'pass',label:'Encrypti
 function download(text,name){const url=URL.createObjectURL(new Blob([text],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}
 
 $('studio-sync').onclick=safe(async()=>{
- const x=await form('Connect to your own PocketBase server',[{name:'origin',label:'HTTPS origin (no path)',type:'url',required:true,max:400},{name:'email',label:'Account email',type:'email',required:true,max:200},{name:'password',label:'Account password',type:'password',required:true,max:256}]);if(!x)return;
- const server=new StudioServer(x.origin);
+ const shared=parentAccount();const x=shared?{origin:shared.info().origin,email:shared.info().email,password:''}:await form('Connect to your own PocketBase server',[{name:'origin',label:'HTTPS origin (no path)',type:'url',required:true,max:400},{name:'email',label:'Account email',type:'email',required:true,max:200},{name:'password',label:'Account password',type:'password',required:true,max:256}]);if(!x)return;
+ const server=shared?StudioServer.fromAccount(shared):new StudioServer(x.origin);
  try{
   if(!confirm('Connect to '+new URL(x.origin).origin+' using the account you entered? Studio data will not be sent until you choose Upload.'))return;
-  await server.login(x.email,x.password);x.password='';const remote=await server.inspect();
+  if(!shared)await server.login(x.email,x.password);x.password='';const remote=await server.inspect();
   const op=await form('Remote studio revision '+remote.revision,[{name:'action',label:'Choose an action',options:[['upload','Replace remote with this device'],['restore','Replace this device with remote'],['delete','Delete remote backup']]}]);if(!op)return;
   if(op.action==='delete'){if(!confirm('Delete the remote encrypted studio backup? Local pages will not change.'))return;await server.remove(remote.revision);status('Remote studio backup removed');return;}
   const p=await backupPass(op.action==='upload'?'Encrypt before upload':'Decrypt remote backup');if(!p)return;
