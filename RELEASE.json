@@ -1,5 +1,5 @@
 {
-  "release": "public-full-ui-r17-accounts",
+  "release": "public-full-ui-r18-sermon-summary",
   "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
@@ -8,5 +8,6 @@
   "nativeBuildsVerified": false,
   "studyDataSourceCommit": "d61977090f5e936ae9a41b38c48c3d09e7bd1460",
   "uiNote": "Adaptive reading presets, persistent session study tab and verse reflection drafts; source verification only, full runtime and native binaries pending.",
-  "accountStatus": "Account client and guest onboarding source; server endpoint not provisioned. No automatic upload or shared-device isolation."
+  "accountStatus": "Account client and guest onboarding source; server endpoint not provisioned. No automatic upload or shared-device isolation.",
+  "sermonSummary": "Automatic transcript-backed offline takeaway and optional local Ollama summary; local model and device recording require verification."
 }
