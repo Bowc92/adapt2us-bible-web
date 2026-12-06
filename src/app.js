@@ -1,10 +1,17 @@
 import {BOOKS, BOOK_BY_SLUG, bookName} from './books.js';
+import {passageEvidence} from './study.js';
+import {audioUrl,AUDIO_ROOT} from './audio.js';
+import {mergeSnapshots} from './merge.js';
+import {occursOn,occurrences,shiftDate,normalizeSchedule,validDate} from './calendar.js';
 import {parseReference, formatReference, verseKey} from './reference.js';
 import {
   load, save, initial, normalize, cryptoId, toggleHighlight, isBookmarked, toggleBookmark,
-  notesForVerse, addPrayer, togglePrayer, backupBlob, HIGHLIGHT_COLORS, THEMES, STORAGE_KEY,
+  notesForVerse, addPrayer, togglePrayer, cleanTags, PRAYER_CATEGORIES, deviceBackup, restoreDeviceBackup, eraseDeviceData, calendarICS, HIGHLIGHT_COLORS, THEMES, STORAGE_KEY,
 } from './store.js';
-import {loadIndex, loadChapter, loadAll, searchCorpus, loadEdition, loadEditionBook} from './corpus.js';
+import {ANNOTATION_COLORS, createSpanAnnotation, createRangeAnnotations, annotationSegments} from './annotations.js';
+import {scheduleNativeReminders, clearNativeReminders, nativeNotificationPlugin} from './native-reminders.js';
+import {encryptSnapshot, decryptSnapshot, syncEndpoint, syncRequest} from './sync.js';
+import {loadIndex, loadChapter, loadAll, searchCorpus, loadEdition, loadEditionBook, identifierOccurrences} from './corpus.js';
 
 const $ = sel => document.querySelector(sel);
 const view = $('#view');
@@ -25,12 +32,31 @@ applyPrefs();
 
 // Offline install only works where the app is served from its own origin (the PWA build).
 // Single-file previews load Scripture from a public bundle and skip the service worker.
-if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !globalThis.__A2U_BUNDLE__) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
-}
+const offlineStatus=document.getElementById('offline-status');
+function setOfflineStatus(message){if(offlineStatus)offlineStatus.textContent=message;}
+if(globalThis.Capacitor?.isNativePlatform?.() || globalThis.__TAURI_INTERNALS__){
+  setOfflineStatus('Local Scripture bundled');
+}else if ('serviceWorker' in navigator && globalThis.isSecureContext && !globalThis.__A2U_BUNDLE__) {
+  setOfflineStatus('Preparing offline study…');
+  window.addEventListener('load',async()=>{
+    try{
+      const registration=await navigator.serviceWorker.register('sw.js');
+      function check(){
+        const worker=registration.active;
+        if(worker?.state==='activated'&&!registration.installing&&!registration.waiting){setOfflineStatus('Offline resources installed');return;}
+        setOfflineStatus('Preparing offline study…');
+      }
+      const observe=worker=>worker?.addEventListener('statechange',()=>{
+        if(worker.state==='redundant'&&!registration.active)setOfflineStatus('Offline setup failed; retry online');
+        else check();
+      });
+      registration.addEventListener('updatefound',()=>{check();observe(registration.installing);});
+      observe(registration.installing);observe(registration.waiting);navigator.serviceWorker.addEventListener('controllerchange',check);check();
+    }catch{setOfflineStatus('Offline installation unavailable');}
+  },{once:true});
+}else setOfflineStatus('Online preview · HTTPS required for offline install');
 
 window.addEventListener('hashchange', route);
-// Refresh stored notes after a sermon or another tab saved them; never silently overwrite a fresh journal.
 window.addEventListener('storage',e=>{if(e.key===STORAGE_KEY){const next=load();if(!next.warning){state=next.state;applyPrefs();if(location.hash==='#/journal')route();}}});
 if (loaded.warning) toast(loaded.warning, 6000);
 
@@ -41,9 +67,14 @@ function persist() {
 
 function applyPrefs() {
   const {theme, font, size, lineHeight} = state.prefs;
+  document.documentElement.style.setProperty('--reading-margin',String(state.prefs.margin??0)+'px');
+  document.documentElement.style.setProperty('--verse-spacing',String(state.prefs.verseSpacing??0)+'px');
+  document.documentElement.dataset.blockVerses=String((state.prefs.verseSpacing??0)>0);
+  let larger=false;try{larger=JSON.parse(localStorage.getItem('adapt2us-adapt-v1')??'{}').largerText===true;}catch{}
+  document.documentElement.dataset.largerText=String(larger);
   document.documentElement.dataset.theme = theme;
   document.body.dataset.font = font;
-  document.documentElement.style.setProperty('--reading-size', `${size}px`);
+  document.documentElement.style.setProperty('--reading-size', `${larger?Math.max(size,24):size}px`);
   document.documentElement.style.setProperty('--reading-line', String(lineHeight));
   document.querySelector('meta[name="theme-color"]').setAttribute('content',
     theme === 'day' ? '#f7f9fc' : theme === 'sepia' ? '#f5ecdb' : '#071634');
@@ -62,16 +93,16 @@ function toast(message, ms = 2600) {
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, queryString] = raw.split('?');
-  const parts = path.split('/').filter(Boolean).map(p=>{try{return decodeURIComponent(p);}catch{return p;}});
+  const parts = path.split('/').filter(Boolean).map(part=>{try{return decodeURIComponent(part);}catch{return part;}});
   const query = Object.fromEntries(new URLSearchParams(queryString ?? ''));
   return {name: parts[0] ?? 'home', parts: parts.slice(1), query};
 }
 
-const TAB_FOR = {home: 'home', read: 'read', library: 'read', search: 'read', understand: 'read', journal: 'journal', pray: 'pray', more: 'more', settings: 'more', customize: 'more', saved: 'more', calendar: 'pray', profile: 'more', bookmarks: 'more', about: 'more'};
+const TAB_FOR = {home: 'home', edition: 'read', read: 'read', library: 'read', search: 'read', understand: 'read', journal: 'journal', pray: 'pray', more: 'more', settings: 'more', customize: 'more', saved: 'more', calendar: 'pray', profile: 'more', bookmarks: 'more', about: 'more'};
 
 async function route() {
-  view.onclick=null;
   const r = parseHash();
+  if(r.name!=='customize')customizationBaseline=null;
   if (prayerTimer && r.name !== 'pray') { clearInterval(prayerTimer); prayerTimer = null; }
   stopSpeaking();
   const tab = TAB_FOR[r.name] ?? 'home';
@@ -83,7 +114,7 @@ async function route() {
   try {
     if (r.name === 'home') await renderHome();
     else if (r.name === 'read') await renderReader(r);
-    else if (r.name === 'edition') await renderBSB(r);
+    else if (r.name === 'edition') await renderAlternateEdition(r);
     else if (r.name === 'library') await renderLibrary(r);
     else if (r.name === 'search') renderSearch(r);
     else if (r.name === 'journal') renderJournal(r);
@@ -95,6 +126,7 @@ async function route() {
     else if (r.name === 'calendar') renderCalendar(r);
     else if (r.name === 'profile') renderProfile();
     else if (r.name === 'settings') renderSettings();
+    else if (r.name === 'sync') renderSync();
     else if (r.name === 'bookmarks') await renderBookmarks();
     else if (r.name === 'about') renderAbout();
     else view.innerHTML = notFound();
@@ -212,14 +244,41 @@ function verseOfTheDay(index) {
 
 /* ---------------------------------------------------------------- reader */
 
-async function renderBSB(r){
+function renderAnnotatedVerse(text,ref){
+ return annotationSegments(text,state.annotations??[],ref).map(s=>{
+   const style=[s.foreground?'color:'+s.foreground:'',s.background?'background-color:'+s.background:''].filter(Boolean).join(';');
+   return style?'<span style="'+style+'">'+esc(s.text)+'</span>':esc(s.text);
+ }).join('');
+}
+function renderAnnotationEditor(ref,text){
+ const sheet=$('#sheet');sheet.onclick=null;sheet.hidden=false;
+ const colorOptions='<option value="">None</option>'+ANNOTATION_COLORS.map(c=>'<option value="'+c+'">'+c+'</option>').join('');
+ const existing=(state.annotations??[]).filter(a=>a.edition===ref.edition&&a.slug===ref.slug&&a.chapter===ref.chapter&&a.verse===ref.verse);
+ sheet.innerHTML='<div class="sheet-card" role="dialog" aria-modal="true" aria-label="Word annotation"><div class="sheet-head"><h2>Word or phrase annotation · '+esc(ref.edition.toUpperCase())+'</h2><button class="btn" data-annotation-close>Close</button></div><p class="small muted">Select the exact words in the read-only text below. Your selection is tied to this translation and the exact source text.</p><textarea id="annotation-text" rows="5" readonly aria-label="Select passage text">'+esc(text)+'</textarea><form id="annotation-form" class="stack"><label>Text color<select name="foreground">'+colorOptions+'</select></label><label>Background color<select name="background">'+colorOptions+'</select></label><label>Category<input name="category" maxlength="80"></label><button class="btn primary" type="submit">Save selected words</button></form><div class="list">'+existing.map(a=>'<div class="item"><p>'+esc(a.quote)+'</p><button class="btn danger" data-remove-span="'+esc(a.id)+'">Remove mark</button></div>').join('')+'</div><button class="btn ghost" data-annotation-undo>Undo last change in this editor</button><p role="status"></p></div>';
+ const output=sheet.querySelector('[role="status"]'),field=sheet.querySelector('#annotation-text');let start=0,end=0,undo=null;
+ const capture=()=>{start=field.selectionStart;end=field.selectionEnd;};for(const event of ['select','keyup','mouseup','touchend','blur'])field.addEventListener(event,capture);
+ const close=()=>{sheet.hidden=true;sheet.innerHTML='';route();};
+ sheet.querySelector('[data-annotation-close]').onclick=close;
+ sheet.querySelector('#annotation-form').onsubmit=ev=>{ev.preventDefault();try{const f=new FormData(ev.target);const row=createSpanAnnotation(ref,text,start,end,f.get('foreground'),f.get('background'),f.get('category'),cryptoId());undo=[...(state.annotations??[])];state.annotations=[...undo,row];persist();output.textContent='Saved. Close to see the annotation.';}catch(e){output.textContent=e.message;}};
+ sheet.querySelectorAll('[data-remove-span]').forEach(b=>b.onclick=()=>{undo=[...(state.annotations??[])];state.annotations=undo.filter(a=>a.id!==b.dataset.removeSpan);persist();b.disabled=true;output.textContent='Removed.';});
+ sheet.querySelector('[data-annotation-undo]').onclick=()=>{if(undo){state.annotations=undo;undo=null;persist();output.textContent='Last change undone.';}};
+ field.focus();
+}
+function renderRangeEditor(ref,verses,first){
+ const sheet=$('#sheet');sheet.onclick=null;sheet.hidden=false;const options='<option value="">None</option>'+ANNOTATION_COLORS.map(c=>'<option value="'+c+'">'+c+'</option>').join('');sheet.innerHTML='<div class="sheet-card" role="dialog" aria-modal="true" aria-label="Annotate verse range"><h2>Annotate verse range</h2><form class="stack"><label>First verse<input type="number" name="first" min="1" max="'+verses.length+'" value="'+first+'" required></label><label>Last verse<input type="number" name="last" min="1" max="'+verses.length+'" value="'+first+'" required></label><label>Text color<select name="foreground">'+options+'</select></label><label>Background<select name="background">'+options+'</select></label><label>Category<input name="category" maxlength="80"></label><button class="btn primary">Apply range</button></form><button class="btn" data-undo>Undo</button><button class="btn" data-close>Close</button><p role="status"></p></div>';let undo=null;const out=sheet.querySelector('[role=status]');sheet.querySelector('form').onsubmit=ev=>{ev.preventDefault();try{const f=new FormData(ev.target),rows=createRangeAnnotations(ref,verses,Number(f.get('first')),Number(f.get('last')),f.get('foreground'),f.get('background'),f.get('category'),cryptoId);if(state.annotations.length+rows.length>5000)throw Error('Annotation limit reached.');undo=[...state.annotations];state.annotations.push(...rows);persist();out.textContent='Saved '+rows.length+' verse marks.';}catch(e){out.textContent=e.message;}};sheet.querySelector('[data-undo]').onclick=()=>{if(undo){state.annotations=undo;undo=null;persist();out.textContent='Range change undone.';}};sheet.querySelector('[data-close]').onclick=()=>{sheet.hidden=true;sheet.innerHTML='';route();};
+}
+function renderDockedStudy(slug,chapter,verse,verses){
+ const aside=view.querySelector('aside');if(!aside)return;aside.querySelector('#docked-study')?.remove();const panel=document.createElement('section');panel.id='docked-study';panel.className='panel';const text=verses[verse-1];panel.innerHTML='<div class="row"><h2>Study workspace</h2><button class="btn" data-close-dock>Close</button></div><p class="ref-line">'+esc(formatReference({slug,chapter,verse}))+'</p><p>'+esc(text)+'</p><details open><summary>Nearby Scripture</summary>'+verses.slice(Math.max(0,verse-3),verse+2).map((t,i)=>'<p><strong>'+(Math.max(0,verse-3)+i+1)+'</strong> '+esc(t??'')+'</p>').join('')+'</details><a class="btn" href="#/understand/'+slug+'/'+chapter+'/'+verse+'">Full study tools</a><a class="btn" href="#/journal/new/'+slug+'/'+chapter+'/'+verse+'">Journal reflection</a>';aside.prepend(panel);panel.querySelector('[data-close-dock]').onclick=()=>panel.remove();if(matchMedia('(max-width: 900px)').matches)panel.scrollIntoView({block:'start'});
+}
+async function renderAlternateEdition(r){
  const slug=r.parts[0],chapter=Number(r.parts[1]);
  if(!BOOK_BY_SLUG.has(slug)||!Number.isInteger(chapter)||chapter<1)throw Error('Unknown passage');
  const book=await loadEditionBook(slug,'bsb'),verses=book.chapters[chapter-1];
- if(!verses)throw Error('Chapter not present in BSB');
- const body=verses.map((t,i)=>typeof t==='string'?'<p data-bsb="'+(i+1)+'"><sup>'+(i+1)+'</sup> '+esc(t)+'</p>':'').join('');
- view.innerHTML='<p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name)+' '+chapter+'</h1><div class="row"><a class="btn" href="#/read/'+slug+'/'+chapter+'">WEB translation</a><a class="btn" href="#/search">Search Scripture</a><a class="btn" href="assets/studio.html?slug='+slug+'&amp;chapter='+chapter+'&amp;edition=bsb">Journal this chapter</a></div><article class="passage">'+body+'</article><div class="row">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous chapter</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next chapter</a>':'')+'</div><p class="small muted">Public-domain BSB. Verse numbering is edition-specific. WEB annotations and bookmarks are not copied to BSB.</p>';
- const v=Number(r.query.v);if(Number.isSafeInteger(v)&&v>0)requestAnimationFrame(()=>view.querySelector('[data-bsb="'+v+'"]')?.scrollIntoView({block:'center'}));
+ if(!verses)throw Error('Chapter not available in BSB');
+ view.innerHTML='<a class="ref-line" href="#/read/'+slug+'/'+chapter+'">← World English Bible</a><p class="eyebrow">Berean Standard Bible</p><h1>'+esc(book.name+' '+chapter)+'</h1><a class="btn" href="assets/studio.html?slug='+slug+'&amp;chapter='+chapter+'&amp;edition=bsb">Journal this chapter</a><article class="passage">'+verses.map((v,i)=>typeof v==='string'?'<p data-bsb="'+(i+1)+'"><sup>'+(i+1)+'</sup> '+renderAnnotatedVerse(v,{edition:'bsb',slug,chapter,verse:i+1})+' <button class="btn ghost" data-bsb-annotation="'+(i+1)+'">Annotate</button></p>':'').join('')+'</article><div class="row">'+(chapter>1?'<a class="btn" href="#/edition/'+slug+'/'+(chapter-1)+'">Previous</a>':'')+(chapter<book.chapters.length?'<a class="btn" href="#/edition/'+slug+'/'+(chapter+1)+'">Next</a>':'')+'</div><p class="small muted">BSB public domain. Verse addresses and annotations are edition-specific; WEB bookmarks are not copied across editions.</p>';
+ const range=document.createElement('button');range.className='btn';range.textContent='Annotate verse range';range.onclick=()=>renderRangeEditor({edition:'bsb',slug,chapter},verses,1);view.append(range);
+ view.querySelectorAll('[data-bsb-annotation]').forEach(b=>b.onclick=()=>{const verse=Number(b.dataset.bsbAnnotation);renderAnnotationEditor({edition:'bsb',slug,chapter,verse},verses[verse-1]);});
+ if(/^\d+$/.test(r.query.v??''))view.querySelector('[data-bsb="'+Number(r.query.v)+'"]')?.scrollIntoView({block:'center'});
 }
 
 async function renderReader(r) {
@@ -246,9 +305,12 @@ async function renderReader(r) {
     const mark = state.highlights[k];
     const bm = isBookmarked(state, slug, chapter, v);
     const notes = notesForVerse(state, slug, chapter, v).length;
-    return `<span class="v" role="button" tabindex="0" data-v="${v}"${mark ? ` data-mark="${esc(mark)}"` : ''}${bm ? ' data-bookmarked' : ''}${notes ? ' data-noted' : ''}><sup class="vn">${v}</sup>${esc(text)} </span>`;
+    return `<span class="v" role="button" tabindex="0" data-v="${v}"${mark ? ` data-mark="${esc(mark)}"` : ''}${bm ? ' data-bookmarked' : ''}${notes ? ' data-noted' : ''}><sup class="vn">${v}</sup>${renderAnnotatedVerse(text,{edition:'web',slug,chapter,verse:v})} </span>`;
   }).join('');
 
+  const adapt=readAdapt();
+  const sectionSize=5,sectionCount=Math.max(1,Math.ceil(verses.length/sectionSize));
+  const section=Math.min(sectionCount-1,Math.max(0,Math.floor(Number(r.query.section)||0)));
   const chapterMarks = verses.reduce((n, _t, i) => n + (state.highlights[verseKey(slug, chapter, i + 1)] ? 1 : 0), 0);
   const chapterNotes = verses.reduce((n, _t, i) => n + (notesForVerse(state, slug, chapter, i + 1).length ? 1 : 0), 0);
 
@@ -261,14 +323,16 @@ async function renderReader(r) {
         <h1 style="margin:0">${esc(book.name)} ${chapter}</h1>
       </div>
       <div class="reader-nav">
-        <a class="btn ghost" href="#/library/${slug}" aria-label="Choose chapter">Chapters</a><a class="btn ghost" href="#/edition/${slug}/${chapter}">BSB translation</a><a class="btn" href="assets/studio.html?slug=${slug}&amp;chapter=${chapter}&amp;edition=web">Journal this chapter</a>
+        <a class="btn ghost" href="#/library/${slug}" aria-label="Choose chapter">Chapters</a><a class="btn" href="assets/studio.html?slug=${slug}&amp;chapter=${chapter}&amp;edition=web">Journal this chapter</a><a class="btn ghost" href="#/edition/${slug}/${chapter}">BSB</a>
       </div>
     </div>
     <p class="ref-line" style="margin:8px 0 18px">${chapter} of ${total}</p>
     <article class="passage" id="passage">${body}</article>
+    <details class="panel"><summary>Human-narrated audio (WEB Classic)</summary><p class="small muted">Winfred W. Henson · eBible.org. Audio may reflect a different WEB revision. Streaming needs internet; no request is sent until you choose play.</p><button class="btn" id="recorded-play">Load recorded chapter</button><audio id="recorded-audio" controls preload="none" hidden></audio><p id="recorded-status" role="status"></p><a href="${AUDIO_ROOT}" target="_blank" rel="noopener noreferrer">Full source audio library</a></details>
+    ${adapt.oneSection?`<div class="row"><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.max(0,section-1)}">Previous section</a><span class="small">Section ${section+1} of ${sectionCount}</span><a class="btn" href="#/read/${slug}/${chapter}?section=${Math.min(sectionCount-1,section+1)}">Next section</a></div>`:""}
     <div class="verse-tools">
       ${chapter > 1 ? `<a class="btn" href="#/read/${slug}/${chapter - 1}">← Previous</a>` : ''}
-      <button class="btn primary" id="listen-chapter">Listen</button>
+      <button class="btn primary" id="listen-chapter">${adapt.readToMe?'Read to me':'Listen'}</button>
       ${chapter < total ? `<a class="btn" href="#/read/${slug}/${chapter + 1}">Next →</a>` : ''}
     </div>
     <p class="muted small" style="margin-top:20px">Tap any verse to highlight, bookmark or write a note. Scripture text: World English Bible, public domain.</p>
@@ -293,6 +357,7 @@ async function renderReader(r) {
       </div>
     </aside>`;
 
+  if(adapt.oneSection)for(const v of document.querySelectorAll('#passage [data-v]'))v.hidden=Math.floor((Number(v.dataset.v)-1)/sectionSize)!==section;
   document.getElementById('passage').addEventListener('click', ev => {
     const v = ev.target.closest('.v');
     if (v) openVerseSheet(Number(v.dataset.v));
@@ -302,12 +367,13 @@ async function renderReader(r) {
     const v = ev.target.closest('.v');
     if (v) { ev.preventDefault(); openVerseSheet(Number(v.dataset.v)); }
   });
-  document.getElementById('listen-chapter').addEventListener('click', () => speakChapter(0));
+  document.getElementById('listen-chapter').addEventListener('click', () => {document.getElementById('recorded-audio')?.pause();speakChapter(0);});
+  document.getElementById('recorded-play').onclick=async()=>{const out=document.getElementById('recorded-status'),player=document.getElementById('recorded-audio');try{const r=await fetch('data/audio/manifest.json');if(!r.ok)throw Error('Audio index not available.');const url=audioUrl(await r.json(),slug,chapter);if(!url)throw Error('Chapter not in the verified local audio index. Open the source library or use device read-aloud.');stopSpeaking();player.src=url;player.hidden=false;player.onplay=()=>stopSpeaking();player.onerror=()=>{out.textContent='Recording unavailable; use device read-aloud or open the source library.';};out.textContent='Recorded chapter ready. Press play on the audio controls.';}catch(e){out.textContent=e.message;}};
 
   if (r.query.listen === '1') speakChapter(0);
-  const requested=Number(r.query.v)||state.lastRead?.verse;
-  if (Number.isSafeInteger(requested)&&requested>0) {
-    const target = document.querySelector(`.v[data-v="${requested}"]`);
+  const requestedVerse=Number(r.query.v)||state.lastRead?.verse;
+  if (requestedVerse) {
+    const target = document.querySelector(`.v[data-v="${requestedVerse}"]`);
     target?.scrollIntoView({block: 'center'});
   }
 }
@@ -335,6 +401,7 @@ function openVerseSheet(verse) {
         <button class="swatch none" data-color="" aria-pressed="${!marked}" aria-label="No highlight">None</button>
       </div>
       <div class="stack">
+        <button class="btn wide" data-action="annotate">Annotate words or phrase</button><button class="btn wide" data-action="range">Annotate verse range</button><button class="btn wide" data-action="dock">Open docked study</button>
         <button class="btn wide" data-action="bookmark">${bookmarked ? 'Remove bookmark' : 'Bookmark verse'}</button>
         <a class="btn wide" href="#/journal/new/${slug}/${chapter}/${verse}">Write a note</a>
         <a class="btn wide" href="#/understand/${slug}/${chapter}/${verse}">Explain this verse</a>
@@ -347,8 +414,8 @@ function openVerseSheet(verse) {
       </div>` : ''}
     </div>`;
 
-  const close = () => { sheet.hidden = true; sheet.innerHTML = ''; };
-  sheet.addEventListener('click', ev => {
+  const close = () => { sheet.hidden = true; sheet.innerHTML = ''; sheet.onclick=null; };
+  sheet.onclick = ev => {
     if (ev.target === sheet || ev.target.closest('[data-close]')) return close();
     const swatch = ev.target.closest('[data-color]');
     if (swatch) {
@@ -360,6 +427,9 @@ function openVerseSheet(verse) {
       return route();
     }
     const action = ev.target.closest('[data-action]')?.dataset.action;
+    if(action==='annotate'){close();renderAnnotationEditor({edition:'web',slug,chapter,verse},text);return;}
+    if(action==='range'){close();renderRangeEditor({edition:'web',slug,chapter},verses,verse);return;}
+    if(action==='dock'){close();renderDockedStudy(slug,chapter,verse,verses);return;}
     if (action === 'bookmark') { toggleBookmark(state, slug, chapter, verse); persist(); close(); toast(bookmarked ? 'Bookmark removed' : 'Bookmarked'); route(); }
     if (action === 'listen') { close(); speakText(text); }
     if (action === 'copy') {
@@ -367,7 +437,7 @@ function openVerseSheet(verse) {
         .then(() => { toast('Verse copied'); close(); })
         .catch(() => toast('Copy not available'));
     }
-  });
+  };
   sheet.querySelector('[data-close]')?.focus();
 }
 
@@ -529,7 +599,8 @@ function renderSearch(r) {
       runSearch(said, true);
     };
     rec.onerror = () => toast('Could not hear that. Type it instead.');
-    try{rec.start();toast('Listening…');}catch{toast('Voice search could not start. Type your search instead.');}
+    rec.start();
+    toast('Listening…');
   });
   // Search as you type, debounced so a full corpus scan does not run on every key.
   let searchTimer = null;
@@ -557,7 +628,7 @@ async function runSearch(rawQuery, keep = false) {
 
   const ref = parseReference(query);
   const refHtml = ref
-    ? `<a class="card" href="#/${edition==='bsb'?'edition':'read'}/${ref.slug}/${ref.chapter}${ref.verse?'?v='+ref.verse:''}" style="display:block;text-decoration:none;color:inherit;margin-bottom:14px">
+    ? `<a class="card" href="#/read/${ref.slug}/${ref.chapter}${ref.verse?'?v='+ref.verse:''}" style="display:block;text-decoration:none;color:inherit;margin-bottom:14px">
         <p class="eyebrow">Go to passage</p><h2 style="margin:0">${esc(ref.label)}</h2>
         ${ref.exact ? '' : '<p class="muted small" style="margin:6px 0 0">Closest match to what you typed.</p>'}
       </a>`
@@ -578,8 +649,7 @@ async function runSearch(rawQuery, keep = false) {
       results.push(...searchCorpus(books,query,60,{mode,testament}).map(r=>({...r,edition:selected})));
     }
     searchState.results = results;
-    if(!active())return;
-    const status = out.querySelector('#search-status');
+    const status = document.getElementById('search-status');
     if (status) status.textContent = results.length ? `${results.length}${results.length >= 60 ? '+' : ''} verses` : 'No verses matched.';
     out.insertAdjacentHTML('beforeend', `<div class="list">${results.map(res => `
       <button class="result" data-goto="${res.slug}/${res.chapter}/${res.verse}/${res.edition}">
@@ -627,6 +697,8 @@ function renderJournal(r) {
         <label class="field">Passage
           <input type="text" name="reference" value="${esc(ref?.label ?? '')}" placeholder="e.g. Psalm 23:1" autocomplete="off">
         </label>
+        <label class="field">Notebook<input name="notebook" maxlength="80" value="${esc(editing?.notebook ?? '')}" placeholder="e.g. Bible study"></label>
+        <label class="field">Tags (comma separated)<input name="tags" maxlength="480" value="${esc((editing?.tags ?? []).join(', '))}"></label>
         <label class="field">Reflection
           <textarea name="body" required placeholder="What stood out? What will you do about it?">${esc(editing?.body ?? '')}</textarea>
         </label>
@@ -640,11 +712,13 @@ function renderJournal(r) {
       const parsed = parseReference(data.get('reference'));
       const parsedRef = parsed ? {slug: parsed.slug, chapter: parsed.chapter, verse: parsed.verse, label: parsed.label} : null;
       const now = new Date().toISOString();
+      const notebook=String(data.get('notebook')??'').trim().slice(0,80);
+      const tags=cleanTags(data.get('tags'));
       if (editing) {
-        Object.assign(editing, {title: String(data.get('title') ?? '').trim(), body, ref: parsedRef, updatedAt: now});
+        Object.assign(editing, {title: String(data.get('title') ?? '').trim(), body, notebook, tags, ref: parsedRef, updatedAt: now});
         toast('Entry updated');
       } else {
-        state.notes.unshift({id: cryptoId(), title: String(data.get('title') ?? '').trim(), body, ref: parsedRef, createdAt: now, updatedAt: now});
+        state.notes.unshift({id: cryptoId(), title: String(data.get('title') ?? '').trim(), body, notebook, tags, ref: parsedRef, createdAt: now, updatedAt: now});
         toast('Entry saved');
       }
       persist();
@@ -654,6 +728,7 @@ function renderJournal(r) {
   }
 
   const linked = state.notes.filter(n => n.ref?.label).length;
+  const deleted=state.deletedNotes??[];
   view.className = 'grid';
   view.innerHTML = `
     <section>
@@ -663,14 +738,17 @@ function renderJournal(r) {
       <a class="btn primary" href="#/journal/new">New entry</a>
     </div>
     <p class="muted small" style="margin-top:8px">${state.notes.length} ${state.notes.length === 1 ? 'entry' : 'entries'} saved on this device.</p>
-    <div class="list" style="margin-top:16px">
+    <label class="field">Search notes, notebooks or tags<input id="journal-filter" type="search" placeholder="Search your journal"></label>
+    <details class="panel"><summary>Recently deleted (${deleted.length})</summary>${deleted.map(n=>`<div class="item"><strong>${esc(n.title||"Untitled")}</strong><div class="row"><button class="btn" data-restore-note="${esc(n.id)}">Restore</button><button class="btn danger" data-purge-note="${esc(n.id)}">Delete permanently</button></div></div>`).join("")||"<p>No deleted entries.</p>"}</details>
+    <div class="list" style="margin-top:16px" id="journal-list">
       ${state.notes.length ? state.notes.map(n => `
-        <article class="item">
+        <article class="item" data-note="${esc(n.id)}">
           <div class="item-top">
             <h3>${esc(n.title || 'Untitled')}</h3>
             <span class="meta">${new Date(n.createdAt).toLocaleDateString()}</span>
           </div>
-          ${n.ref?.label ? `<a class="ref-line" href="#/read/${n.ref.slug}/${n.ref.chapter}${n.ref.verse?'?v='+n.ref.verse:''}">${esc(n.ref.label)}</a>` : ''}
+          ${n.ref?.label ? `<a class="ref-line" href="#/read/${n.ref.slug}/${n.ref.chapter}">${esc(n.ref.label)}</a>` : ''}
+          <p class="small muted">${esc([n.notebook,...(n.tags??[])].filter(Boolean).join(" · "))}</p>
           <p>${esc(n.body.length > 240 ? n.body.slice(0, 240) + '…' : n.body)}</p>
           <div class="row tight">
             <a class="btn ghost" href="#/journal/edit/${n.id}">Edit</a>
@@ -694,15 +772,25 @@ function renderJournal(r) {
       </div>
     </aside>`;
 
-  view.onclick = ev => {
+  document.getElementById('journal-filter').addEventListener('input', ev=>{
+    const q=ev.target.value.trim().toLowerCase();
+    for(const el of document.querySelectorAll('#journal-list [data-note]')){
+      const n=state.notes.find(n=>n.id===el.dataset.note);
+      el.hidden=!n||![n.title,n.body,n.notebook,n.ref?.label,...(n.tags??[])].join(' ').toLowerCase().includes(q);
+    }
+  });
+  view.querySelectorAll('[data-restore-note],[data-purge-note]').forEach(b=>b.onclick=()=>{const id=b.dataset.restoreNote??b.dataset.purgeNote;const n=state.deletedNotes.find(x=>x.id===id);if(!n)return;if(b.dataset.purgeNote&&!confirm('Permanently delete this reflection?'))return;if(b.dataset.restoreNote){if(state.notes.some(x=>x.id===id))return toast('An entry with this ID already exists.');const {deletedAt,...note}=n;state.notes.unshift(note);}state.deletedNotes=state.deletedNotes.filter(x=>x.id!==id);persist();renderJournal(r);});
+  document.getElementById('journal-list').addEventListener('click', ev => {
     const del = ev.target.closest('[data-delete]');
     if (!del) return;
-    if (!confirm('Delete this entry?')) return;
+    const note=state.notes.find(n=>n.id===del.dataset.delete);if(!note)return;
+    state.deletedNotes??=[];if(state.deletedNotes.length>=500)return toast('Recently deleted is full. Restore or permanently remove an entry first.');
+    state.deletedNotes.unshift({...note,deletedAt:new Date().toISOString()});
     state.notes = state.notes.filter(n => n.id !== del.dataset.delete);
     persist();
-    toast('Entry deleted');
+    toast('Moved to Recently deleted');
     renderJournal(r);
-  };
+  });
 }
 
 /* ---------------------------------------------------------------- prayer */
@@ -717,13 +805,15 @@ function renderPray() {
     <h1>Prayer</h1>
     <form id="prayer-form" class="row" style="margin:10px 0 20px">
       <input type="text" name="text" placeholder="What are you praying for?" aria-label="Prayer request" maxlength="2000">
+      <label>Category <select name="category">${PRAYER_CATEGORIES.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>
       <button class="btn primary" type="submit">Add</button>
     </form>
+    <label>Filter prayer requests <select id="prayer-filter"><option value="">All categories</option>${PRAYER_CATEGORIES.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>
     <p class="eyebrow">Praying for (${open.length})</p>
     <div class="list" style="margin-bottom:22px">
       ${open.length ? open.map(p => `
-        <article class="item">
-          <p style="color:var(--text)">${esc(p.text)}</p>
+        <article class="item" data-prayer-category="${esc(p.category??'Personal')}">
+          <p class="eyebrow">${esc(p.category??'Personal')}</p><p style="color:var(--text)">${esc(p.text)}</p>${(p.followups??[]).map(f=>`<p class="small muted">${esc(new Date(f.at).toLocaleDateString())}: ${esc(f.text)}</p>`).join("")}<button class="btn ghost" data-followup="${esc(p.id)}">Add reflection or follow-up</button>
           <div class="row tight">
             <button class="btn ghost" data-answer="${p.id}">Mark answered</button>
             <button class="btn ghost danger" data-remove="${p.id}">Remove</button>
@@ -733,8 +823,8 @@ function renderPray() {
     ${answered.length ? `<p class="eyebrow">Answered (${answered.length})</p>
       <div class="list">
         ${answered.map(p => `
-          <article class="item">
-            <p style="color:var(--text)">${esc(p.text)}</p>
+          <article class="item" data-prayer-category="${esc(p.category??'Personal')}">
+            <p class="eyebrow">${esc(p.category??'Personal')}</p><p style="color:var(--text)">${esc(p.text)}</p>${(p.followups??[]).map(f=>`<p class="small muted">${esc(new Date(f.at).toLocaleDateString())}: ${esc(f.text)}</p>`).join("")}<button class="btn ghost" data-followup="${esc(p.id)}">Add reflection or follow-up</button>
             <div class="row tight">
               <span class="meta">Answered ${p.answeredAt ? new Date(p.answeredAt).toLocaleDateString() : ''}</span>
               <button class="btn ghost" data-answer="${p.id}">Move back</button>
@@ -760,13 +850,18 @@ function renderPray() {
   bindPrayerExtras();
   document.getElementById('prayer-form').addEventListener('submit', ev => {
     ev.preventDefault();
-    const text = new FormData(ev.target).get('text');
-    if (!addPrayer(state, text)) return toast('Write your request first.');
+    const data = new FormData(ev.target);
+    const text = data.get('text');
+    if (!addPrayer(state, text, data.get('category'))) return toast('Write your request first.');
     persist();
     toast('Prayer added');
     renderPray();
   });
-  view.addEventListener('click', ev => {
+  document.getElementById('prayer-filter').addEventListener('change',ev=>{
+    for(const el of view.querySelectorAll('[data-prayer-category]')) el.hidden=!!ev.target.value&&ev.target.value!==el.dataset.prayerCategory;
+  });
+  view.querySelector('section').addEventListener('click', ev => {
+    const follow=ev.target.closest('[data-followup]');if(follow){const p=state.prayers.find(x=>x.id===follow.dataset.followup);if(!p)return;p.followups??=[];if(p.followups.length>=100)return toast('Follow-up limit reached.');const text=prompt('Prayer reflection or follow-up');if(text?.trim()){p.followups.unshift({text:text.trim().slice(0,2000),at:new Date().toISOString()});persist();renderPray();}return;}
     const ans = ev.target.closest('[data-answer]');
     if (ans) { togglePrayer(state, ans.dataset.answer); persist(); renderPray(); return; }
     const rem = ev.target.closest('[data-remove]');
@@ -774,7 +869,7 @@ function renderPray() {
       state.prayers = state.prayers.filter(p => p.id !== rem.dataset.remove);
       persist(); renderPray();
     }
-  }, {once: true});
+  });
 }
 
 /* ---------------------------------------------------------------- understand */
@@ -801,7 +896,8 @@ async function renderUnderstand(r) {
   const text = verses[verse - 1];
   if (text == null) throw new Error('That verse is not in this chapter');
 
-  const depth = ['simple', 'context', 'deeper'].includes(r.query.d) ? r.query.d : 'simple';
+  const adapt=readAdapt();
+  const depth = ['simple', 'context', 'deeper'].includes(r.query.d) ? r.query.d : adapt.explainSimply?'simple':adapt.exploreDeeply?'deeper':'simple';
   const label = formatReference({slug, chapter, verse});
   const before = verses[verse - 2];
   const after = verses[verse];
@@ -844,7 +940,7 @@ async function renderUnderstand(r) {
                <span class="muted small">Find this word across Scripture</span>
              </a>`).join('') : '<p class="muted small" style="margin:0">This verse has no repeated keywords.</p>'}
          </div>
-         <p class="muted small" style="margin:0">Counts come from the verse text itself. Word meanings need a licensed lexicon, which is not bundled yet.</p>
+         <p class="muted small" style="margin:0">Counts come from the verse text itself. For sourced dictionary entries and original-language details, use the study panels below.</p>
        </div>`;
 
   view.className = 'grid';
@@ -877,9 +973,140 @@ async function renderUnderstand(r) {
       </div>
       <div class="panel panel-quiet">
         <p class="eyebrow">Ground rules</p>
-        <p class="small muted" style="margin:0">Scripture is shown exactly as published. Explanations here are structural: the text split, the verses around it, and word counts. Sourced commentary comes later.</p>
+        <p class="small muted" style="margin:0">Scripture is shown exactly as published. Explanations here are structural: the text split, the verses around it, and word counts. Sourced historical commentary and concordance are shown separately from Scripture.</p>
       </div>
     </aside>`;
+
+  const evidence=passageEvidence(book,chapter,verse);
+  const localStudyPanel=document.createElement('div');localStudyPanel.className='panel';localStudyPanel.innerHTML='<p class="eyebrow">Ask about this passage</p><form class="stack"><label class="field">Question<textarea name="question" maxlength="1000" required></textarea></label><label><input type="checkbox" name="ai"> Use optional local AI (computer only; sends the question and displayed verses to local Ollama)</label><button class="btn" type="submit">Study question</button></form><div role="status" class="small muted"></div><details><summary>Verified WEB source context</summary>'+evidence.map(e=>'<p><strong>'+esc(e.id+' · '+e.reference)+'</strong> '+esc(e.text)+'</p>').join('')+'</details><p class="small muted">AI is optional and may misinterpret Scripture. It does not receive journals, prayers or profiles. It is not a substitute for Scripture or pastoral guidance.</p>';view.querySelector('section').append(localStudyPanel);
+  localStudyPanel.querySelector('form').onsubmit=async ev=>{ev.preventDefault();const data=new FormData(ev.target),out=localStudyPanel.querySelector('[role=status]'),question=String(data.get('question')??'').trim();if(!question)return;if(!data.has('ai')){out.textContent='Read the verified context below. Consider who is speaking, what the surrounding verses say, and what question remains. Generative AI is off.';localStudyPanel.querySelector('details').open=true;return;}if(!['localhost','127.0.0.1'].includes(location.hostname)||location.protocol!=='http:'){out.textContent='Local AI requires the local computer server; not available on this hosted or native version.';return;}out.textContent='Asking the local model…';try{const result=await fetch('/api/study',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({slug,chapter,verse,question})});const x=await result.json();if(!result.ok)throw Error(x.error);out.textContent='AI interpretation (review against sources): '+x.answer+' · '+x.citations.join(', ');localStudyPanel.querySelector('details').open=true;}catch(e){out.textContent=e.message||'Local model unavailable.';}};
+  const lex = document.createElement('div');
+  lex.className = 'panel';
+  lex.innerHTML = '<p class="eyebrow">Strong’s Hebrew &amp; Greek dictionary</p><form class="row"><label>Strong’s number <input type="text" name="strong" placeholder="G26 or H1" maxlength="12" required></label><button class="btn" type="submit">Look up</button></form><div aria-live="polite" class="small muted">Enter a known Strong’s identifier. This is a dictionary lookup, not a verse-to-word alignment.</div><p class="small muted">Open Scriptures · CC BY-SA. <a href="data/study/strongs/NOTICE.txt">Source and attribution</a></p>';
+  view.querySelector('section').append(lex);
+  let lookupVersion = 0;
+  lex.querySelector('form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const out = lex.querySelector('[aria-live]');
+    const version = ++lookupVersion;
+    const input = String(new FormData(ev.currentTarget).get('strong') ?? '').trim().toUpperCase();
+    const match = /^([GH])0*([0-9]{1,5})$/.exec(input);
+    if (!match || Number(match[2]) < 1) { out.textContent = 'Enter a valid H or G identifier.'; return; }
+    const id = match[1] + Number(match[2]);
+    out.textContent = 'Loading dictionary…';
+    try {
+      const response = await fetch('data/study/strongs/' + match[1] + Math.floor(Number(match[2])/1000) + '.json');
+      if (!response.ok) throw Error('Not available');
+      const entry = (await response.json())[id];
+      if (!lex.isConnected || version !== lookupVersion) return;
+      if (!entry) { out.textContent = 'No dictionary entry for ' + id; return; }
+      out.innerHTML = '<p><strong>' + esc(id + ' · ' + (entry.lemma ?? '')) + '</strong></p><p>' +
+        esc([entry.translit ?? entry.xlit,entry.pron].filter(Boolean).join(' · ')) + '</p><p>' +
+        esc(entry.strongs_def ?? '') + '</p><p>' + esc(entry.derivation ?? '') + '</p><p>KJV renderings: ' + esc(entry.kjv_def ?? '') + '</p>';
+    } catch { if (lex.isConnected && version === lookupVersion) out.textContent = 'Dictionary entry unavailable.'; }
+  });
+
+  const commentary = document.createElement('div');
+  commentary.className = 'panel';
+  commentary.innerHTML='<p class="eyebrow">Matthew Henry’s Concise Commentary</p><p class="small muted">Loading…</p>';
+  view.querySelector('section').append(commentary);
+  fetch('data/study/commentary/' + slug + '.json').then(r=>{if(!r.ok)throw Error('Unavailable');return r.json();}).then(data=>{
+    if(!commentary.isConnected)return;
+    const overview=e=>e.c1===chapter&&e.c2===chapter&&e.v1===0&&e.v2===0;
+    const entries=data.filter(e=>overview(e)||((chapter>e.c1||chapter===e.c1&&verse>=e.v1)&&(chapter<e.c2||chapter===e.c2&&verse<=e.v2)));
+    commentary.innerHTML='<p class="eyebrow">Matthew Henry’s Concise Commentary</p>'+
+      (entries.length?entries.map(e=>'<details><summary>'+esc(overview(e)?bookName(slug)+' '+chapter+' overview':bookName(slug)+' '+e.c1+':'+e.v1+'–'+e.c2+':'+e.v2)+'</summary><p>'+esc(e.text)+'</p></details>').join(''):'<p class="small muted">No commentary at this numbered address.</p>')+
+      '<p class="small muted">Historical interpretation, not Scripture. Public domain; Christian Classics Ethereal Library, via ScriptureDesk. Verse numbering may differ.</p>';
+  }).catch(()=>{if(commentary.isConnected)commentary.innerHTML='<p class="eyebrow">Matthew Henry’s Concise Commentary</p><p>Commentary unavailable.</p>';});
+
+  const parallel = document.createElement('div');
+  parallel.className = 'panel';
+  parallel.innerHTML = '<p class="eyebrow">Parallel translation · BSB</p><p class="small muted">Loading…</p>';
+  view.querySelector('section').append(parallel);
+  fetch('data/corpus/bsb/' + slug + '.json').then(r => {
+    if (!r.ok) throw Error('Unavailable');
+    return r.json();
+  }).then(b => {
+    if (!parallel.isConnected) return;
+    const comparison = b.chapters?.[chapter - 1]?.[verse - 1];
+    parallel.innerHTML = '<p class="eyebrow">Parallel translation · Berean Standard Bible</p>' +
+      (typeof comparison === 'string' ? '<p class="passage">' + esc(comparison) + '</p>' : '<p class="small muted">No verse at this address in BSB.</p>') +
+      '<p class="small muted">Public domain · Same numbered address, not independently aligned for versification.</p>';
+  }).catch(() => {
+    if (parallel.isConnected) parallel.innerHTML = '<p class="eyebrow">Parallel translation · BSB</p><p class="small muted">Translation unavailable.</p>';
+  });
+
+  const study = document.createElement('div');
+  study.className = 'panel';
+  study.innerHTML = '<p class="eyebrow">Related Scripture</p><p class="small muted">Loading cross-references…</p>';
+  view.querySelector('section').append(study);
+  fetch('data/study/crossrefs/' + slug + '.json').then(r => {
+    if (!r.ok) throw Error('Not installed');
+    return r.json();
+  }).then(data => {
+    if (!study.isConnected) return;
+    const refs = (data[chapter + '.' + verse] ?? []).map(r => Array.isArray(r) ? ({target:{slug:BOOKS[r[0]]?.slug,chapter:r[1],verse:r[2]},votes:r[3],end:r.length===7?{slug:BOOKS[r[4]]?.slug,chapter:r[5],verse:r[6]}:null}) : r);
+    const valid = r => r && BOOK_BY_SLUG.has(r.slug) && Number.isSafeInteger(r.chapter) && r.chapter > 0 && Number.isSafeInteger(r.verse) && r.verse > 0;
+    const label = r => bookName(r.slug) + ' ' + r.chapter + ':' + r.verse;
+    const links = refs.filter(r => valid(r.target) && (!r.end || valid(r.end))).map(r => {
+      const t = r.target;
+      return '<a class="item" href="#/understand/' + t.slug + '/' + t.chapter + '/' + t.verse + '">' + esc(label(t) + (r.end ? ' – ' + label(r.end) : '')) + '</a>';
+    }).join('');
+    study.innerHTML = '<p class="eyebrow">Related Scripture</p><div class="list">' + (links || '<p>No matching references.</p>') + '</div><p class="small muted">OpenBible.info · Creative Commons Attribution. Community-voted references; ranges open at the first verse. Verify context and numbering.</p>';
+  }).catch(() => {
+    if (study.isConnected) study.innerHTML = '<p class="eyebrow">Related Scripture</p><p class="small muted">Cross-reference data is not installed or unavailable offline.</p>';
+  });
+
+  // Sourced historical commentary and identifier concordance. No generated quotations.
+  const original=document.createElement('div');
+  original.className='panel';
+  original.innerHTML='<p class="eyebrow">Original-language interlinear</p><p class="small muted">Loading verified source records…</p>';
+  view.querySelector('section').append(original);
+  fetch('data/study/interlinear/'+slug+'.manifest.json').then(r=>{if(!r.ok)throw Error('Not installed');return r.json();}).then(async manifest=>{
+    const shard=manifest.chapters?.[chapter];
+    if(typeof shard!=='string'||! /^[a-z0-9]+-\d+\.json$/.test(shard))throw Error('No chapter data');
+    const response=await fetch('data/study/interlinear/'+shard);if(!response.ok)throw Error('Unavailable');
+    const data=await response.json(),words=data[chapter+'.'+verse]??[];
+    if(!original.isConnected)return;
+    original.innerHTML='<p class="eyebrow">Original-language interlinear · STEPBible</p>'+
+      (words.length?'<div class="list">'+words.map(w=>'<details><summary><strong lang="'+(book.testament==='OT'?'he':'grc')+'">'+esc(w[1])+'</strong> · '+esc(w[3])+'</summary><p>'+esc(w[2])+'</p><p>Identifiers: '+esc(w[4])+'</p><p>Morphology: '+esc(w[5])+'</p><p>Source reference/type: '+esc(w[0])+'</p><p>'+esc(w[6])+'</p><p>'+esc(w[7])+'</p></details>').join('')+'</div>':'<p>No word records at this numbered address.</p>')+
+      '<p class="small muted">Data created by STEPBible.org based on work at Tyndale House Cambridge · CC BY 4.0. Source edition and variants are shown, not mapped to individual WEB words. <a href="https://STEPBible.github.io/STEPBible-Data/">Source</a>.</p>';
+  }).catch(()=>{if(original.isConnected)original.innerHTML='<p class="eyebrow">Original-language interlinear</p><p class="small muted">Original-language source data is unavailable for this numbered address. Check connectivity or source versification; no word alignment is inferred.</p>';});
+  const concordance=document.createElement('div');
+  concordance.className='panel';
+  concordance.innerHTML='<p class="eyebrow">Original-language identifiers &amp; glosses</p><p class="small muted">Loading…</p>';
+  view.querySelector('section').append(concordance);
+  fetch('data/study/concordance/'+slug+'.json').then(r=>{if(!r.ok)throw Error('Unavailable');return r.json();}).then(data=>{
+    if(!concordance.isConnected)return;
+    const words=data[chapter+'.'+verse]??[];
+    concordance.innerHTML='<p class="eyebrow">Original-language identifiers &amp; glosses</p><div class="list">'+
+      (words.length?words.map(w=>'<button class="btn ghost" data-strong="'+esc(w[0])+'">'+esc(w[1])+' · '+esc(w[0])+'</button>').join(''):'<p>No indexed identifiers at this address.</p>')+
+      '</div><div aria-live="polite" class="small"></div><button class="btn ghost" data-occurrences hidden>Find indexed occurrences</button><div data-occurrence-results aria-live="polite"></div><p class="small muted">STEPBible.org / Tyndale House Cambridge via ScriptureDesk · CC BY 4.0. Selected source identifiers and contextual glosses; not WEB word alignment or full morphology. Verify versification.</p>';
+    const output=concordance.querySelector('[aria-live]');
+    const occurrenceButton=concordance.querySelector('[data-occurrences]');
+    const occurrenceResults=concordance.querySelector('[data-occurrence-results]');
+    let currentId=null,occurrenceRun=0;
+    occurrenceButton.addEventListener('click',async()=>{
+      const id=currentId,run=++occurrenceRun;if(!id)return;
+      occurrenceButton.disabled=true;occurrenceResults.textContent='Searching indexed concordance…';
+      try{const books=[];for(const b of BOOKS){if(run!==occurrenceRun||!concordance.isConnected)return;const response=await fetch('data/study/concordance/'+b.slug+'.json');if(!response.ok)throw Error('Unavailable');books.push({slug:b.slug,entries:await response.json()});}
+        if(run!==occurrenceRun||!concordance.isConnected)return;
+        const matches=identifierOccurrences(books,id,200);
+        occurrenceResults.innerHTML='<p>'+esc(id)+' · '+matches.length+(matches.length===200?' (first 200)':'')+' indexed verse addresses</p>'+matches.map(r=>'<a class="item" href="#/understand/'+r.slug+'/'+r.chapter+'/'+r.verse+'">'+esc(bookName(r.slug)+' '+r.chapter+':'+r.verse+' · '+r.count+' tag(s)')+'</a>').join('');
+      }catch{if(run===occurrenceRun)occurrenceResults.textContent='Concordance search unavailable.';}finally{if(run===occurrenceRun)occurrenceButton.disabled=false;}
+    });
+    concordance.addEventListener('click',async ev=>{
+      const b=ev.target.closest('[data-strong]');if(!b)return;
+      const id=b.dataset.strong;if(!/^[GH][0-9]{1,5}$/.test(id))return;
+      currentId=id;occurrenceRun++;occurrenceButton.hidden=false;occurrenceButton.disabled=false;occurrenceResults.textContent='';
+      output.textContent='Loading '+id+'…';
+      try{const shard=id[0]+Math.floor(Number(id.slice(1))/1000);
+        const r=await fetch('data/study/strongs/'+shard+'.json');if(!r.ok)throw Error('Unavailable');
+        const data=await r.json(),entry=data[id];
+        output.textContent=entry?Object.entries(entry).filter(([k,v])=>typeof v==='string').map(([k,v])=>k+': '+v).join(' · '):'No dictionary entry for '+id;
+      }catch{output.textContent='Dictionary unavailable.';}
+    });
+  }).catch(()=>{if(concordance.isConnected)concordance.innerHTML='<p class="eyebrow">Original-language identifiers</p><p class="small muted">Concordance unavailable.</p>';});
 
   view.querySelector('.seg').addEventListener('click', ev => {
     const b = ev.target.closest('[data-depth]');
@@ -890,7 +1117,9 @@ async function renderUnderstand(r) {
 
 /* ---------------------------------------------------------------- customize */
 
+let customizationBaseline=null;
 function renderCustomize() {
+  customizationBaseline??={...state.prefs};
   const {theme, font, size, lineHeight} = state.prefs;
   view.innerHTML = `
     <a class="ref-line" href="#/more">← More</a>
@@ -909,6 +1138,7 @@ function renderCustomize() {
       <label class="field">Line spacing · ${lineHeight.toFixed(2)}
         <input type="range" id="line" min="1.3" max="2.4" step="0.05" value="${lineHeight}">
       </label>
+      <label class="field">Reading margins<input id="reading-margin" type="range" min="0" max="48" value="${state.prefs.margin??0}"></label><label class="field">Verse spacing<input id="verse-spacing" type="range" min="0" max="24" value="${state.prefs.verseSpacing??0}"></label>
       <div class="panel panel-quiet">
         <p class="eyebrow">Preview</p>
         <p class="passage" style="margin:0">For God so loved the world, that he gave his one and only Son.</p>
@@ -926,11 +1156,13 @@ function renderCustomize() {
       </div>
       <div class="row" style="margin-top:14px">
         <button class="btn primary" id="save-theme">Save theme</button>
-        <button class="btn ghost" id="reset-theme">Reset</button>
+        <button class="btn ghost" id="reset-theme">Reset</button><button class="btn ghost" id="undo-theme">Undo session changes</button>
       </div>
     </div>`;
 
   const setPref = (k, v) => { state.prefs[k] = v; applyPrefs(); persist(); };
+  for(const [id,key] of [['reading-margin','margin'],['verse-spacing','verseSpacing']]){const input=document.getElementById(id);input.oninput=()=>{state.prefs[key]=Number(input.value);applyPrefs();};input.onchange=persist;}
+  document.getElementById('undo-theme').onclick=()=>{state.prefs={...customizationBaseline};applyPrefs();persist();renderCustomize();};
   view.querySelectorAll('[data-font-opt]').forEach(b => b.addEventListener('click', () => { setPref('font', b.dataset.fontOpt); renderCustomize(); }));
   view.querySelectorAll('[data-theme-opt]').forEach(b => b.addEventListener('click', () => { setPref('theme', b.dataset.themeOpt); renderCustomize(); }));
   const sizeInput = document.getElementById('size');
@@ -948,9 +1180,9 @@ function renderCustomize() {
   });
   lineInput.addEventListener('change', persist);
   view.querySelectorAll('[data-color-preview]').forEach(b => b.addEventListener('click', () => toast(`${b.getAttribute('aria-label')} is used for highlights while reading`)));
-  document.getElementById('save-theme').addEventListener('click', () => { persist(); toast('Theme saved'); });
+  document.getElementById('save-theme').addEventListener('click', () => { persist(); customizationBaseline={...state.prefs}; toast('Theme saved'); });
   document.getElementById('reset-theme').addEventListener('click', () => {
-    state.prefs.size = 21; state.prefs.lineHeight = 1.75; state.prefs.font = 'serif'; state.prefs.theme = 'night';
+    state.prefs.size = 21; state.prefs.lineHeight = 1.75; state.prefs.font = 'serif'; state.prefs.theme = 'night'; state.prefs.margin=0;state.prefs.verseSpacing=0;
     applyPrefs(); persist(); renderCustomize(); toast('Theme reset');
   });
 }
@@ -963,6 +1195,9 @@ async function renderSaved(r) {
     const [slug, chapter, verse] = k.split('.');
     return {slug, chapter: Number(chapter), verse: Number(verse), color, key: k};
   });
+  const folders=[...new Set(state.bookmarks.map(b=>b.folder).filter(Boolean))].sort();
+  const folder=r.query.folder??'';
+  const filteredBookmarks=state.bookmarks.filter(b=>!folder||(folder==='__pinned__'?b.pinned:b.folder===folder)).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
   const tabs = [['highlights', `Highlights (${hl.length})`], ['bookmarks', `Bookmarks (${state.bookmarks.length})`], ['notes', `Notes (${state.notes.length})`]];
 
   let body = '';
@@ -976,11 +1211,7 @@ async function renderSaved(r) {
       </a>`;
     }).join('')}</div>` : `<div class="panel"><p class="muted" style="margin:0">No highlights yet. Tap a verse while reading and pick a colour.</p></div>`;
   } else if (tab === 'bookmarks') {
-    body = state.bookmarks.length ? `<div class="list">${state.bookmarks.slice(0, 300).map(b => `
-      <a class="item" href="#/read/${b.slug}/${b.chapter}" style="text-decoration:none;color:inherit">
-        <div class="item-top"><h3 style="margin:0">${esc(formatReference(b))}</h3><span class="meta">${new Date(b.createdAt).toLocaleDateString()}</span></div>
-        <span class="muted small">${esc(bookName(b.slug))} ${b.chapter}</span>
-      </a>`).join('')}</div>` : `<div class="panel"><p class="muted" style="margin:0">No bookmarks yet. Open a verse and choose Bookmark verse.</p></div>`;
+    body = '<label class="field">Folder<select id="bookmark-folder"><option value="">All bookmarks</option><option value="__pinned__" '+(folder==='__pinned__'?'selected':'')+'>Pinned</option>'+folders.map(f=>'<option value="'+esc(f)+'" '+(folder===f?'selected':'')+'>'+esc(f)+'</option>').join('')+'</select></label><div class="list">'+filteredBookmarks.slice(0,300).map(b=>'<article class="item"><a class="ref-line" href="#/'+(b.edition==='bsb'?'edition':'read')+'/'+esc(b.slug)+'/'+b.chapter+'?v='+b.verse+'">'+esc(formatReference(b))+'</a><p class="small muted">'+esc(b.folder||'Unfiled')+'</p><div class="row"><button class="btn ghost" data-pin="'+esc(b.id)+'">'+(b.pinned?'Unpin':'Pin')+'</button><button class="btn ghost" data-folder="'+esc(b.id)+'">Set folder</button></div></article>').join('')+'</div>';
   } else {
     body = state.notes.length ? `<div class="list">${state.notes.map(n => `
       <article class="item">
@@ -1021,8 +1252,10 @@ async function renderSaved(r) {
     const b = ev.target.closest('[data-lib]');
     if (b) location.hash = `#/saved?tab=${b.dataset.lib}`;
   });
+  const folderSelect=document.getElementById('bookmark-folder');if(folderSelect)folderSelect.onchange=()=>{location.hash='#/saved?tab=bookmarks&folder='+encodeURIComponent(folderSelect.value);};
+  view.querySelectorAll('[data-pin],[data-folder]').forEach(b=>b.onclick=()=>{const entry=state.bookmarks.find(x=>x.id===(b.dataset.pin??b.dataset.folder));if(!entry)return;if(b.dataset.pin)entry.pinned=!entry.pinned;else{const v=prompt('Bookmark folder (blank removes folder)',entry.folder??'');if(v===null)return;entry.folder=v.trim().slice(0,80);}persist();renderSaved(r);});
   document.getElementById('export-lib').addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob([backupBlob(state)], {type: 'application/json'}));
+    const url = URL.createObjectURL(new Blob([deviceBackup(state)], {type: 'application/json'}));
     const a = document.createElement('a');
     a.href = url;
     a.download = `ADAPT2US-library-${new Date().toISOString().slice(0, 10)}.json`;
@@ -1038,7 +1271,7 @@ const CAL_KEY = 'adapt2us-calendar-v1';
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 function readCal() {
-  try { const v = JSON.parse(localStorage.getItem(CAL_KEY) ?? '{}'); return {events: Array.isArray(v.events) ? v.events : []}; }
+  try { const v = JSON.parse(localStorage.getItem(CAL_KEY) ?? '{}'); return {events: Array.isArray(v.events) ? v.events : [],quietStart:v.quietStart??'22:00',quietEnd:v.quietEnd??'07:00'}; }
   catch { return {events: []}; }
 }
 function writeCal(v) { localStorage.setItem(CAL_KEY, JSON.stringify(v)); }
@@ -1052,19 +1285,19 @@ function renderCalendar(r) {
   const monthName = first.toLocaleDateString(undefined, {month: 'long', year: 'numeric'});
   const startPad = first.getDay();
   const daysInMonth = new Date(yy, mm, 0).getDate();
-  const selected = /^\d{4}-\d{2}-\d{2}$/.test(r.query.d ?? '') ? r.query.d : iso(today);
+  const selected = validDate(r.query.d) ? r.query.d : iso(today);
   const prev = new Date(yy, mm - 2, 1);
   const next = new Date(yy, mm, 1);
   const prevM = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
   const nextM = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`;
-  const dayEvents = cal.events.filter(e => e.date === selected).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
-  const upcoming = cal.events.filter(e => e.date >= iso(today)).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? ''))).slice(0, 4);
+  const dayEvents = occurrences(cal.events,selected,selected);
+  const upcoming = occurrences(cal.events,iso(today),shiftDate(iso(today),365)).slice(0,4);
 
   const cells = [];
   for (let i = 0; i < startPad; i++) cells.push(`<span class="cal-cell is-other"></span>`);
   for (let d = 1; d <= daysInMonth; d++) {
     const key = `${yy}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const count = cal.events.filter(e => e.date === key).length;
+    const count = cal.events.filter(e => occursOn(e,key)).length;
     cells.push(`<button class="cal-cell${key === iso(today) ? ' is-today' : ''}${key === selected ? ' is-sel' : ''}" data-day="${key}">
       <span>${d}</span>${count ? `<i class="cal-dot"></i>` : ''}
     </button>`);
@@ -1075,6 +1308,8 @@ function renderCalendar(r) {
     <section>
       <p class="eyebrow">Rhythm and reminders</p>
       <h1>Calendar</h1>
+      <button class="btn" id="export-calendar">Export calendar (.ics)</button>
+      <div class="panel" style="margin-top:10px"><p class="eyebrow">Device reminders</p><label>Quiet from <input type="time" id="quiet-start" value="${esc(cal.quietStart??"22:00")}"></label><label>Until <input type="time" id="quiet-end" value="${esc(cal.quietEnd??"07:00")}"></label><button class="btn" id="schedule-native">Schedule device reminders</button><button class="btn ghost" id="clear-native">Cancel device reminders</button><p id="native-reminder-status" role="status"></p><p class="small muted">Native app only. Schedules the next 30 prayer days and upcoming enabled events, up to 60 alerts, using this device’s local timezone. Quiet-hour events are skipped. Private event details never appear on the lock screen. Reschedule after changing events or time zone.</p></div>
       <div class="panel" style="margin-top:14px">
         <div class="row" style="justify-content:space-between;align-items:center">
           <a class="icon-btn" href="#/calendar?m=${prevM}&d=${selected}" aria-label="Previous month">‹</a>
@@ -1094,7 +1329,7 @@ function renderCalendar(r) {
               <div class="row tight">
                 <span class="chip${e.remind ? ' live' : ''}">${e.remind ? 'Reminder on' : 'No reminder'}</span>
                 <button class="btn ghost" data-remind="${e.id}">${e.remind ? 'Mute' : 'Remind me'}</button>
-                <button class="btn ghost danger" data-drop="${e.id}">Remove</button>
+                <button class="btn ghost" data-edit-event="${esc(e.id)}">Reschedule series</button><button class="btn ghost danger" data-drop="${esc(e.id)}">Remove series</button>
               </div>
             </div>`).join('') : '<p class="muted small" style="margin:0">Nothing on this day yet.</p>'}
         </div>
@@ -1105,7 +1340,7 @@ function renderCalendar(r) {
           <label class="field">Time
             <input type="time" name="time" value="19:00">
           </label>
-          <button class="btn primary" type="submit">Add event</button>
+          <label class="field">Repeat<select name="repeat"><option value="none">Never</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly (same date)</option></select></label><label class="field">Repeat until (optional)<input type="date" name="until"></label><label class="field">Duration in minutes<input type="number" name="duration" min="0" max="1440" value="0"></label><button class="btn primary" type="submit">Add event</button>
         </form>
       </div>
     </section>
@@ -1122,27 +1357,42 @@ function renderCalendar(r) {
       </div>
       <div class="panel panel-quiet">
         <p class="eyebrow">Honest note</p>
-        <p class="small muted" style="margin:0">Events and reminder flags are stored on this device. Push notifications are not wired up yet, so a reminder shows here in the app, not on your lock screen.</p>
+        <p class="small muted" style="margin:0">Events and reminder flags are stored on this device. On the web, use calendar export. The native app can schedule private device-local reminders with permission. No server push notifications are used.</p>
       </div>
     </aside>`;
 
+  for(const id of ['quiet-start','quiet-end'])document.getElementById(id).addEventListener('change',()=>{const next=readCal();next.quietStart=document.getElementById('quiet-start').value||'22:00';next.quietEnd=document.getElementById('quiet-end').value||'07:00';writeCal(next);clearNativeReminders().catch(()=>{});});
+  document.getElementById('schedule-native').addEventListener('click', async()=>{
+    const output=document.getElementById('native-reminder-status');
+    try{const count=await scheduleNativeReminders(readCal().events,readPrayerSettings(),document.getElementById('quiet-start').value,document.getElementById('quiet-end').value);output.textContent=count+' device reminders scheduled.';}catch(e){output.textContent=e.message;}
+  });
+  document.getElementById('clear-native').addEventListener('click',async()=>{
+    const output=document.getElementById('native-reminder-status');
+    try{output.textContent=await clearNativeReminders()?'Device reminders canceled.':'Native app required.';}catch(e){output.textContent=e.message;}
+  });
+  document.getElementById('export-calendar').addEventListener('click', () => {
+    const url=URL.createObjectURL(new Blob([calendarICS(readCal().events)],{type:'text/calendar;charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download='ADAPT2US-Bible-calendar.ics';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  });
   view.querySelector('.cal-grid').addEventListener('click', ev => {
     const b = ev.target.closest('[data-day]');
     if (b) location.hash = `#/calendar?d=${b.dataset.day}&m=${b.dataset.day.slice(0, 7)}`;
   });
   view.querySelector('section').addEventListener('click', ev => {
+    const edit=ev.target.closest('[data-edit-event]');if(edit){const next=readCal(),e=next.events.find(x=>x.id===edit.dataset.editEvent);if(!e)return;const date=prompt('New series start (YYYY-MM-DD)',e.date);if(date===null)return;if(!validDate(date))return toast('Invalid date.');const time=prompt('Time (HH:MM or blank)',e.time);if(time===null)return;if(time&&!/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time))return toast('Invalid time.');e.date=date;e.time=time;Object.assign(e,normalizeSchedule(e));writeCal(next);clearNativeReminders().catch(()=>{});location.hash='#/calendar?d='+date+'&m='+date.slice(0,7);renderCalendar(parseHash());return;}
     const rm = ev.target.closest('[data-remind]');
     if (rm) {
       const next = readCal();
       const e = next.events.find(x => x.id === rm.dataset.remind);
       if (e) e.remind = !e.remind;
-      writeCal(next); renderCalendar(r); return;
+      writeCal(next); clearNativeReminders().catch(()=>{}); renderCalendar(r); return;
     }
     const dr = ev.target.closest('[data-drop]');
     if (dr) {
       const next = readCal();
       next.events = next.events.filter(x => x.id !== dr.dataset.drop);
-      writeCal(next); toast('Event removed'); renderCalendar(r);
+      writeCal(next); clearNativeReminders().catch(()=>{}); toast('Event removed'); renderCalendar(r);
     }
   });
   document.getElementById('event-form').addEventListener('submit', ev => {
@@ -1151,7 +1401,9 @@ function renderCalendar(r) {
     const title = String(data.get('title') ?? '').trim();
     if (!title) return toast('Give the event a name.');
     const next = readCal();
-    next.events.push({id: cryptoId(), date: selected, time: String(data.get('time') ?? ''), title, remind: true});
+    const event={id:cryptoId(),date:selected,time:String(data.get('time')??''),title,remind:true,repeat:String(data.get('repeat')),until:String(data.get('until')??''),duration:Number(data.get('duration'))};
+    if(event.until&&(!validDate(event.until)||event.until<event.date))return toast('Repeat end must be on or after the start.');
+    next.events.push({...event,...normalizeSchedule(event)});
     writeCal(next);
     toast('Event added');
     renderCalendar(r);
@@ -1181,7 +1433,7 @@ function renderPrayerExtras() {
         <label class="switch"><input type="checkbox" id="prayer-remind" ${cfg.remind ? 'checked' : ''}><span></span></label>
       </div>
       <input type="time" id="prayer-time" value="${esc(cfg.time)}" aria-label="Prayer time" style="margin-top:10px">
-      <p class="muted small" style="margin:8px 0 0">Saved on this device. Reminders appear in the app; lock-screen notifications are not wired up yet.</p>
+      <p class="muted small" style="margin:8px 0 0">Saved on this device. Schedule native device reminders in Calendar, or export the calendar on the web.</p>
     </div>
     <div class="panel panel-quiet">
       <p class="eyebrow">Prayer timer</p>
@@ -1198,7 +1450,7 @@ function bindPrayerExtras() {
   const remind = document.getElementById('prayer-remind');
   const saveCfg = () => {
     const next = {...readPrayerSettings(), time: timeInput.value || '19:00', remind: remind.checked};
-    localStorage.setItem(PRAYER_SETTINGS_KEY, JSON.stringify(next));
+    localStorage.setItem(PRAYER_SETTINGS_KEY, JSON.stringify(next)); clearNativeReminders().catch(()=>{});
     const strong = timeInput.previousElementSibling?.querySelector('strong');
     if (strong) strong.textContent = next.time;
     toast('Prayer time saved');
@@ -1301,6 +1553,34 @@ async function renderBookmarks() {
 
 /* ---------------------------------------------------------------- more + settings */
 
+function renderSync(){
+  view.innerHTML='<a class="ref-line" href="#/more">← More</a><h1>Private encrypted sync</h1><p class="muted">Optional adult-account transfer. Nothing is sent until you choose to upload. Keep an independent local backup; losing your encryption passphrase makes the remote copy unreadable. Use only a server you administer.</p><form class="card" id="sync-login"><label class="field">Server HTTPS origin<input name="server" type="url" required autocomplete="off"></label><label class="field">Account email<input name="email" type="email" required autocomplete="username"></label><label class="field">Account password<input name="password" type="password" required autocomplete="current-password"></label><button class="btn primary" type="submit">Connect</button></form><div class="card" id="sync-actions" hidden><label class="field">Backup encryption passphrase<input type="password" id="sync-pass" autocomplete="off" minlength="12"></label><button class="btn" data-sync="inspect">Check remote revision</button> <button class="btn" data-sync="upload">Upload encrypted backup</button> <button class="btn" data-sync="restore">Download and restore</button> <button class="btn" data-sync="merge">Reconcile changes</button><p class="small muted">Reconciliation requires a common backup from this connected session (established by a successful upload or restore). Conflicting edits are never silently overwritten.</p> <button class="btn danger" data-sync="delete">Delete remote backup</button> <button class="btn" data-sync="disconnect">Disconnect</button></div><p id="sync-status" role="status"></p>';
+  const form=view.querySelector('#sync-login'),actions=view.querySelector('#sync-actions'),status=view.querySelector('#sync-status');
+  let origin=null,token=null,revision=null,locked=false,ancestor=null;
+  form.addEventListener('submit',async ev=>{
+    ev.preventDefault();if(locked)return;locked=true;
+    try{const data=new FormData(form);origin=syncEndpoint(String(data.get('server')));const auth=await syncRequest(origin,'/api/collections/users/auth-with-password',{identity:data.get('email'),password:data.get('password')});
+      if(!auth.token)throw Error('Authentication failed');token=auth.token;form.reset();form.hidden=true;actions.hidden=false;status.textContent='Connected. Check the remote revision first.';
+    }catch(e){status.textContent=e.message;}finally{locked=false;}
+  });
+  actions.addEventListener('click',async ev=>{
+    const button=ev.target.closest('[data-sync]');if(!button||locked||!token)return;
+    const action=button.dataset.sync;
+    if(action==='disconnect'){token=null;origin=null;revision=null;ancestor=null;actions.querySelector('#sync-pass').value='';actions.hidden=true;form.hidden=false;status.textContent='Disconnected';return;}
+    locked=true;const pass=actions.querySelector('#sync-pass').value;
+    try{
+      if(action==='inspect'){const remote=await syncRequest(origin,'/api/adapt2us/snapshot',undefined,token,'GET');revision=remote.revision;status.textContent='Remote revision '+revision+'. Inspecting does not merge your data.';}
+      if(action==='upload'){if(revision===null)throw Error('Check the remote revision first.');if(!confirm('Replace the remote encrypted backup with this device? This is not an automatic merge.'))return;
+        const serialized=deviceBackup(state);const envelope=await encryptSnapshot(serialized,pass);const result=await syncRequest(origin,'/api/adapt2us/snapshot',{revision,envelope},token);revision=result.revision;ancestor=JSON.parse(serialized);status.textContent='Encrypted backup uploaded at revision '+revision+'.';}
+      if(action==='restore'){const remote=await syncRequest(origin,'/api/adapt2us/snapshot',undefined,token,'GET');if(!remote.envelope)throw Error('No remote backup exists.');
+        const raw=JSON.parse(await decryptSnapshot(remote.envelope,pass));if(!confirm('Replace local Bible data with the decrypted remote backup? Export your local backup first.'))return;
+        state=restoreDeviceBackup(raw);clearNativeReminders().catch(()=>{});applyPrefs();revision=remote.revision;ancestor=JSON.parse(deviceBackup(state));status.textContent='Remote backup restored.';}
+      if(action==='merge'){if(!ancestor)throw Error('No agreed common backup in this session. Export your local backup and establish a common version first.');const remote=await syncRequest(origin,'/api/adapt2us/snapshot',undefined,token,'GET');if(!remote.envelope)throw Error('Remote backup absent or deleted; no automatic resurrection.');const local=JSON.parse(deviceBackup(state)),other=JSON.parse(await decryptSnapshot(remote.envelope,pass));normalize(other);const {merged,conflicts}=mergeSnapshots(ancestor,local,other);if(conflicts.length){status.textContent='Merge stopped: '+conflicts.length+' conflicting fields or records. Local and remote copies unchanged. Export both before manual reconciliation.';return;}normalize(merged);if(!confirm('Apply non-conflicting merged changes and upload the encrypted merged backup? Export your local backup first.'))return;if(deviceBackup(state).replace(/"exportedAt":\s*"[^"]*"/,'')!==JSON.stringify(local,null,2).replace(/"exportedAt":\s*"[^"]*"/,''))throw Error('Local data changed; retry reconciliation.');const envelope=await encryptSnapshot(JSON.stringify(merged),pass);const result=await syncRequest(origin,'/api/adapt2us/snapshot',{revision:remote.revision,envelope},token);revision=result.revision;ancestor=merged;state=restoreDeviceBackup(merged);clearNativeReminders().catch(()=>{});applyPrefs();status.textContent='Merged and saved at revision '+revision+'.';}
+      if(action==='delete'){if(revision===null)throw Error('Check remote revision first.');if(!confirm('Permanently delete the remote backup?'))return;await syncRequest(origin,'/api/adapt2us/snapshot',{revision},token,'DELETE');revision=null;ancestor=null;status.textContent='Remote backup deleted. Check revision before uploading again.';}
+    }catch(e){status.textContent=e.message;}finally{locked=false;}
+  });
+}
+
 function renderMore() {
   view.innerHTML = `
     <h1>More</h1>
@@ -1309,6 +1589,7 @@ function renderMore() {
       <a class="item" href="#/calendar" style="text-decoration:none;color:inherit"><div class="item-top"><h3>Calendar</h3><span class="meta">Study and prayer times</span></div></a>
       <a class="item" href="#/customize" style="text-decoration:none;color:inherit"><div class="item-top"><h3>Customize</h3><span class="meta">Type, spacing, colour</span></div></a>
       <a class="item" href="#/profile" style="text-decoration:none;color:inherit"><div class="item-top"><h3>Family profile</h3><span class="meta">Name, household, goal</span></div></a>
+      <a class="item" href="#/sync"><div class="item-top"><h3>Private encrypted sync</h3><span class="meta">Optional self-hosted server</span></div></a>
       <a class="item" href="#/settings" style="text-decoration:none;color:inherit"><div class="item-top"><h3>Adapt &amp; Settings</h3><span class="meta">Reading, privacy, backup</span></div></a>
       <a class="item" href="#/about" style="text-decoration:none;color:inherit"><div class="item-top"><h3>About ADAPT2US Ministries</h3><span class="meta">Sources and status</span></div></a>
     </div>
@@ -1325,8 +1606,6 @@ function readAdapt() {
 }
 function writeAdapt(next) {
   localStorage.setItem(ADAPT_KEY, JSON.stringify(next));
-  if (next.largerText && state.prefs.size < 24) { state.prefs.size = 24; persist(); }
-  if (!next.largerText && state.prefs.size === 24) { state.prefs.size = 21; persist(); }
   applyPrefs();
 }
 
@@ -1370,13 +1649,14 @@ function renderSettings() {
     </div>
     <div class="card" style="margin-top:16px">
       <p class="eyebrow">Backup and restore</p>
-      <p class="small muted">Everything lives on this device. Export a backup before changing phones or clearing browser data.</p>
+      <p class="small muted">Export journals, prayers, highlights, bookmarks, calendar, family profile and adaptive settings. Older backups do not replace settings they did not contain.</p>
       <div class="stack" style="margin-top:10px">
         <button class="btn wide" id="export">Export backup (.json)</button>
         <label class="btn wide ghost" style="cursor:pointer">Import backup<input id="import" type="file" accept="application/json,.json" hidden></label>
         <button class="btn wide danger" id="reset">Erase all local data</button>
       </div>
     </div>
+    <div class="card" style="margin-top:14px"><p class="eyebrow">Original-language offline pack</p><p class="small muted">Optional download of the full STEPBible source (about 49 MB before browser overhead). Native packages include the files already. Browser storage can be evicted by the operating system.</p><div class="row"><button class="btn" id="interlinear-download">Download study pack</button><button class="btn ghost" id="interlinear-delete">Remove downloaded pack</button></div><p id="interlinear-status" role="status">Checking browser support…</p></div>
     <p class="muted small" style="margin-top:16px">Scripture: World English Bible (public domain).</p>`;
 
   view.querySelectorAll('[data-theme-opt]').forEach(b => b.addEventListener('click', () => {
@@ -1405,8 +1685,11 @@ function renderSettings() {
   });
   lineInput.addEventListener('change', persist);
 
+  const packStatus=document.getElementById('interlinear-status'),packDownload=document.getElementById('interlinear-download'),packDelete=document.getElementById('interlinear-delete');
+  function packRequest(type){const worker=navigator.serviceWorker?.controller;if(!worker){packStatus.textContent='Offline pack needs an active service worker; reopen the HTTPS or localhost site.';return;}const channel=new MessageChannel();channel.port1.onmessage=ev=>{const x=ev.data;if(x.type==='progress'){packStatus.textContent=x.done+' of '+x.total+' chapters downloaded';return;}packDownload.disabled=false;packDelete.disabled=false;packStatus.textContent=x.type==='complete'?'All '+x.done+' source chapters cached.':x.type==='status'?(x.complete?'Full source pack cached.':'Full source pack not yet cached.'):x.type==='deleted'?'Optional pack removed.':x.message||'Offline pack unavailable.';channel.port1.close();};if(type!=='INTERLINEAR_PACK_STATUS'){packDownload.disabled=true;packDelete.disabled=true;}worker.postMessage({type},[channel.port2]);}
+  if(globalThis.Capacitor?.isNativePlatform?.()||globalThis.__TAURI_INTERNALS__){packStatus.textContent='Original-language files are bundled with the native package.';packDownload.disabled=true;packDelete.disabled=true;}else{packDownload.onclick=()=>packRequest('INTERLINEAR_PACK_DOWNLOAD');packDelete.onclick=()=>packRequest('INTERLINEAR_PACK_DELETE');packRequest('INTERLINEAR_PACK_STATUS');}
   document.getElementById('export').addEventListener('click', () => {
-    const url = URL.createObjectURL(new Blob([backupBlob(state)], {type: 'application/json'}));
+    const url = URL.createObjectURL(new Blob([deviceBackup(state)], {type: 'application/json'}));
     const a = document.createElement('a');
     a.href = url;
     a.download = `ADAPT2US-Bible-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -1420,10 +1703,10 @@ function renderSettings() {
     if (!file) return;
     if (file.size > 5_000_000) return toast('That file is too large to be a backup.');
     try {
-      const incoming = normalize(JSON.parse(await file.text()));
+      const incoming = JSON.parse(await file.text());
+      normalize(incoming);
       if (!confirm('Replace the data on this device with this backup?')) return;
-      state = incoming;
-      persist();
+      state = restoreDeviceBackup(incoming); clearNativeReminders().catch(()=>{});
       applyPrefs();
       toast('Backup restored');
       renderSettings();
@@ -1433,9 +1716,9 @@ function renderSettings() {
   });
 
   document.getElementById('reset').addEventListener('click', () => {
-    if (!confirm('Erase all journal entries, prayers, highlights and bookmarks on this device?')) return;
+    if (!confirm('Erase all local Bible data, including calendar, profile and settings?')) return;
     if (!confirm('This cannot be undone. Export a backup first if you need one. Continue?')) return;
-    localStorage.removeItem(STORAGE_KEY);
+    eraseDeviceData(); clearNativeReminders().catch(()=>{});
     state = initial();
     persist();
     applyPrefs();
@@ -1450,9 +1733,9 @@ function renderAbout() {
     <h1 style="margin-top:10px">About</h1>
     <div class="card">
       <p><strong>ADAPT2US Bible</strong> — read, understand, reflect, pray. Scripture unchanged; the reading presentation, pace and explanation depth adapt to the reader.</p>
-      <p class="small muted">Scripture text: World English Bible, public domain (ebible.org). 66 books, 31,103 verses, bundled for offline reading.</p>
-      <p class="small muted">This build is a web app with offline support. It installs to the iPhone home screen from Safari (Share → Add to Home Screen) and runs without a network connection.</p>
-      <p class="small muted" style="margin:0">Not yet included: native App Store build, study notes and commentary, lexicon, audio recordings, cross-device sync. Nothing here is claimed that is not built.</p>
+      <p class="small muted">Scripture: World English Bible and Berean Standard Bible, both public domain; 66 books each. Study sources retain their own licenses and source numbering.</p>
+      <p class="small muted">Install this web app from Safari using Share → Add to Home Screen. Offline reading requires a successful initial download.</p>
+      <p class="small muted" style="margin:0">The web interface is synchronized with the full-study release. Optional study data is being published separately; unavailable resources may display a missing-data message. Local AI and Whisper require a local computer, and encrypted synchronization and church rooms require a configured HTTPS backend. No native App Store binary is claimed. <a href="RELEASE.json">Release coverage</a>.</p>
     </div>`;
 }
 

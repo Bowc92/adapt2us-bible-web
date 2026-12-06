@@ -1,12 +1,9 @@
 {
-  "release": "church-r2-2026-12-06",
+  "release": "full-study-ui-r4",
+  "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
-  "studio": "assets/studio.html",
-  "church": "assets/sermon.html",
-  "foregroundSpeech": true,
-  "localWhisperRequiresRuntime": true,
-  "churchBackendDeployed": false,
-  "directP2P": false,
-  "runtimeVerified": false
+  "studyDataComplete": false,
+  "studyDataNote": "Full frontend transferred; dataset transfer in progress. Backend not deployed.",
+  "nativeBuildsVerified": false
 }

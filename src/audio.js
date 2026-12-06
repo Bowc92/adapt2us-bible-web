@@ -1,0 +1,2 @@
+export const AUDIO_ROOT='https://ebible.org/eng-web/audio/';
+export function audioUrl(manifest,slug,chapter){const value=manifest?.chapters?.[slug]?.[chapter];if(typeof value!=='string')return null;try{const u=new URL(value);return u.origin==='https://ebible.org'&&u.pathname.startsWith('/eng-web/audio/')&&u.pathname.endsWith('.mp3')&&!u.search&&!u.hash&&!u.username&&!u.password?u.href:null;}catch{return null;}}

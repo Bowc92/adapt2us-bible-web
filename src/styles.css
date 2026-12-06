@@ -346,3 +346,13 @@ html[data-theme='day'] .tabbar a[aria-current='page'], html[data-theme='sepia'] 
   background: var(--text-dim); transition: transform 0.16s, background 0.16s; }
 .switch input:checked + span { background: color-mix(in srgb, var(--accent) 32%, transparent); border-color: var(--accent); }
 .switch input:checked + span::after { transform: translateX(22px); background: var(--accent); }
+
+/* Adaptive reading without changing the saved base font size. */
+html[data-larger-text="true"] body {font-size: 1.125rem;}
+
+.passage {padding-inline:var(--reading-margin,0px);}
+html[data-block-verses="true"] #passage .v {display:block;margin-block-end:var(--verse-spacing,0px);}
+#recorded-audio{width:100%;max-width:100%;margin-block:10px;}
+
+#docked-study{overflow-wrap:anywhere;}
+@media(min-width: 901px){#docked-study{position:sticky;top:12px;max-height:calc(100vh - 100px);overflow:auto;}}
