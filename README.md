@@ -14,3 +14,6 @@ WEB all-word, exact phrase and wildcard search, testament filter, exact verse de
 
 ## Dual-translation release
 66-book WEB and 66-book public-domain BSB corpus, all-word/exact/wildcard search in either or both translations, testament filter, BSB chapter reader and verse links. BSB attribution: data/corpus/bsb/manifest.json. All 67 BSB files matched the canonical private release Git blob hashes. Full interlinear and other study datasets remain staged in the private source and have not been published here.
+
+## Creative Bible Studio
+Open `assets/studio.html` from the Bible header, Search, or a chapter. Independent SVG and Pointer Events journaling with pen pressure, highlighter, text, Scripture cards, local photo import, shapes and snapping, movable objects, multiple personalized Bibles, cover decoration and 3D preview, paper/ruling, colored folders, custom and curated paths, reading streak, browser print/PDF and JSON export/restore. Studio storage is local IndexedDB, independent of the earlier typed journal. No third-party runtime packages, no account sync, no paid services. See assets/STUDIO-NOTICE.txt for limits. Live Pages/device testing not yet verified.

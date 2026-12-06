@@ -1,7 +1,9 @@
 {
-  "release": "dual-translation-2026-12-06",
-  "source": "f2172f40de430c3aaa69d8e2243c564e6be94968",
-  "bsbFiles": 67,
-  "bsbHashMismatches": 0,
-  "fullStudyPublished": false
+  "release": "creative-studio-r2-2026-12-06",
+  "webBooks": 66,
+  "bsbBooks": 66,
+  "creativeStudio": "assets/studio.html",
+  "fullStudyPublished": false,
+  "studioCloudSync": false,
+  "runtimeVerified": false
 }
