@@ -1,0 +1,21 @@
+{
+  "name": "Strong's Numbers",
+  "source": "Word-level Strong's tags derived from the STEPBible-Data Translators Amalgamated Greek NT / Hebrew OT datasets (STEPBible.org / Tyndale House Cambridge)",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "STEPBible.org / Tyndale House Cambridge; derived via ScriptureDesk.",
+  "upstream": "https://github.com/malexander-ogletree/ScriptureDesk/blob/847ee02ed0d2ee19cad3c474b96d757287c3dc0a/strongs-tags.json",
+  "sourceBlob": "09a143642af9652314ec95bd02b3ca17f81b4646",
+  "books": 66,
+  "addresses": 29126,
+  "tokens": 419732,
+  "skipped": 0,
+  "modifications": "Partitioned by book, normalized numbered keys, excluded malformed entries. Upstream contains only selected tags and English contextual glosses; not full original-language tokens or morphology. Versification not independently aligned.",
+  "publicCoverage": {
+    "status": "partial",
+    "verifiedTransferredBooks": [
+      "john"
+    ],
+    "note": "Source inventory counts above describe the private distribution, not coverage of this public release. Other book files are not certified here."
+  }
+}
