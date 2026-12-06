@@ -1,0 +1,31 @@
+{
+  "source": "STEPBible/STEPBible-Data",
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "path": "Translators Amalgamated OT+NT/TAHOT Job-Sng - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+  "blob": "afcfc456431ab760f239bf77bee6cb9b9892e590",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "tokens": 1249,
+  "chapters": {
+    "1": "songofsolomon-1.json",
+    "2": "songofsolomon-2.json",
+    "3": "songofsolomon-3.json",
+    "4": "songofsolomon-4.json",
+    "5": "songofsolomon-5.json",
+    "6": "songofsolomon-6.json",
+    "7": "songofsolomon-7.json",
+    "8": "songofsolomon-8.json"
+  },
+  "format": [
+    "source reference/type",
+    "original-language word",
+    "transliteration",
+    "English gloss",
+    "identifiers",
+    "morphology",
+    "source details",
+    "variants"
+  ],
+  "notice": "Source numbered addresses; variants retained, no independent WEB alignment."
+}

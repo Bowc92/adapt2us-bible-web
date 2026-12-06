@@ -1,0 +1,35 @@
+{
+  "source": "STEPBible/STEPBible-Data",
+  "ref": "5de0a47f35f0fc13dfe1430d104e5db8a4285f9c",
+  "path": "Translators Amalgamated OT+NT/TAHOT Job-Sng - Translators Amalgamated Hebrew OT - STEPBible.org CC BY.txt",
+  "blob": "afcfc456431ab760f239bf77bee6cb9b9892e590",
+  "license": "CC BY 4.0",
+  "attribution": "Data created by STEPBible.org based on work at Tyndale House Cambridge",
+  "sourceUrl": "https://STEPBible.github.io/STEPBible-Data/",
+  "tokens": 2988,
+  "chapters": {
+    "1": "ecclesiastes-1.json",
+    "2": "ecclesiastes-2.json",
+    "3": "ecclesiastes-3.json",
+    "4": "ecclesiastes-4.json",
+    "5": "ecclesiastes-5.json",
+    "6": "ecclesiastes-6.json",
+    "7": "ecclesiastes-7.json",
+    "8": "ecclesiastes-8.json",
+    "9": "ecclesiastes-9.json",
+    "10": "ecclesiastes-10.json",
+    "11": "ecclesiastes-11.json",
+    "12": "ecclesiastes-12.json"
+  },
+  "format": [
+    "source reference/type",
+    "original-language word",
+    "transliteration",
+    "English gloss",
+    "identifiers",
+    "morphology",
+    "source details",
+    "variants"
+  ],
+  "notice": "Source numbered addresses; variants retained, no independent WEB alignment."
+}
