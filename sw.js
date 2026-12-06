@@ -1,11 +1,11 @@
 // Cache the full WEB corpus before activating a new release.
 const PREFIX = 'adapt2us-bible-';
-const VERSION = PREFIX + 'public-full-ui-r4';
+const VERSION = PREFIX + 'public-full-ui-r5-architecture';
 const INTERLINEAR_PACK=PREFIX+'interlinear-5de0a47f';
 const PACK_ROOT='data/study/interlinear/';
 const PACK_MARKER=new URL(PACK_ROOT+'__offline_complete__',self.registration.scope).href;
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './assets/icon.svg',
+  './', './index.html', './ministries/', './ministries/index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/icon-180.png', './assets/icon-192.png', './assets/icon-512.png',
   './assets/apple-touch-icon.png', './src/styles.css', './src/app.js',
   './src/books.js', './src/reference.js', './src/store.js', './src/corpus.js',
@@ -60,7 +60,7 @@ self.addEventListener('fetch', event => {
       if (response.ok) await cache.put(request, response.clone()).catch(() => {});
       return response;
     } catch (error) {
-      const fallback = await cache.match(new URL(request.url).pathname.endsWith('/assets/studio.html')?'./assets/studio.html':new URL(request.url).pathname.endsWith('/assets/sermon.html')?'./assets/sermon.html':'./index.html');
+      const fallback = await cache.match(/\/ministries\/(?:index\.html)?$/.test(new URL(request.url).pathname)?'./ministries/index.html':new URL(request.url).pathname.endsWith('/assets/studio.html')?'./assets/studio.html':new URL(request.url).pathname.endsWith('/assets/sermon.html')?'./assets/sermon.html':'./index.html');
       if (request.mode === 'navigate' && fallback) return fallback;
       throw error;
     }
