@@ -19,6 +19,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+      - run: npm run test:data
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install chromium --with-deps
       - run: npm run test:browser

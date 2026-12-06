@@ -30,7 +30,7 @@ self.addEventListener('install', event => {
       ];
       const files = [...index.books.flatMap(b=>['./data/corpus/web/'+b.slug+'.json','./data/corpus/bsb/'+b.slug+'.json']),'./data/corpus/bsb/manifest.json'];
       for(let i=0;i<files.length;i+=8) await cache.addAll(files.slice(i,i+8).map(path=>new Request(path,{cache:'reload'})));
-      // Study data is fetched and cached on demand while public transfer is incomplete.
+      // Full study data is included; original-language chapters and other study files are cached on demand, with a separate full interlinear download.
     } catch (error) {
       await caches.delete(VERSION);
       throw error;

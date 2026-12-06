@@ -1772,7 +1772,7 @@ function renderAbout() {
       <p><strong>ADAPT2US Bible</strong> — read, understand, reflect, pray. Scripture unchanged; the reading presentation, pace and explanation depth adapt to the reader.</p>
       <p class="small muted">Scripture: World English Bible and Berean Standard Bible, both public domain; 66 books each. Study sources retain their own licenses and source numbering.</p>
       <p class="small muted">Install this web app from Safari using Share → Add to Home Screen. Offline reading requires a successful initial download.</p>
-      <p class="small muted" style="margin:0">The web interface is synchronized with the full-study release. Optional study data is being published separately; unavailable resources may display a missing-data message. Local AI and Whisper require a local computer, and encrypted synchronization and church rooms require a configured HTTPS backend. No native App Store binary is claimed. <a href="RELEASE.json">Release coverage</a>.</p>
+      <p class="small muted" style="margin:0">The web interface is synchronized with the full-study release. Full licensed study datasets are included in this distribution. Source numbering may differ between editions. Local AI and Whisper require a local computer, and encrypted synchronization and church rooms require a configured HTTPS backend. No native App Store binary is claimed. <a href="RELEASE.json">Release coverage</a>.</p>
     </div>`;
 }
 

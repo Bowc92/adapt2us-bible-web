@@ -14,7 +14,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/release.test.mjs
+      - run: npm test
+      - run: npm run test:data
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
       - run: npx playwright install chromium --with-deps
       - run: node tests/browser-smoke.mjs
