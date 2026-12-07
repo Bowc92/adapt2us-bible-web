@@ -17,3 +17,15 @@ test('same-origin service discovery succeeds only with account status',async()=>
  assert.equal(await discoverAccountOrigin(null,'https://example.github.io',{availability:async()=>{throw Error('offline');}}),null);
  assert.equal(await discoverAccountOrigin(null,'http://192.168.1.20:4173',{availability:async()=>({registrationEnabled:true})}),null);
 });
+
+import {StudioServer} from '../src/studio-api.js';
+import {ChurchClient} from '../src/church-api.js';
+test('studio and church use one verified main session, including loopback',async()=>{
+ const calls=[];let info={origin:'http://localhost:4173',id:'123456789012345',session:1};
+ const api={info:()=>info,request:async(path,method)=>{calls.push([path,method]);return path.includes('studio-snapshot')?{revision:0,envelope:null}:{rooms:[]};}};
+ const studio=StudioServer.fromAccount(api),church=ChurchClient.fromAccount(api);
+ assert.deepEqual(await studio.inspect(),{revision:0,envelope:null});
+ assert.deepEqual(await church.rooms(),{rooms:[]});
+ assert.deepEqual(calls,[['/api/adapt2us/studio-snapshot','GET'],['/api/adapt2us/church/rooms','GET']]);
+ info={...info,session:2};await assert.rejects(()=>studio.inspect());await assert.rejects(()=>church.rooms());assert.equal(calls.length,2);
+});
