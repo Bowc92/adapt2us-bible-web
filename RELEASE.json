@@ -1,5 +1,5 @@
 {
-  "release": "public-full-ui-r20-reader-audio",
+  "release": "public-full-ui-r21-unified-account",
   "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
@@ -8,7 +8,7 @@
   "nativeBuildsVerified": false,
   "studyDataSourceCommit": "d61977090f5e936ae9a41b38c48c3d09e7bd1460",
   "uiNote": "Adaptive reading presets, persistent session study tab and verse reflection drafts; source verification only, full runtime and native binaries pending.",
-  "accountStatus": "Account client and guest onboarding source; server endpoint not provisioned. No automatic upload or shared-device isolation.",
+  "accountStatus": "Unified account navigation, configured or same-origin service discovery, shared session for Bible and Studio backups and church fellowship. No provisioned endpoint verified. Local data is still shared by browser profile; no automatic upload or persistent login. Runtime verification pending.",
   "sermonSummary": "Automatic transcript-backed offline takeaway and optional local Ollama summary; local model and device recording require verification.",
   "listening": "Whisper overlapping audio, bounded backlog, retries, memory recovery export, live browser partials and reconnect. Device accuracy unverified.",
   "readerAudio": "Recorded chapter player with explicit edition/source labels, grouped exact-text device speech, speed and voice controls. Playback unverified."

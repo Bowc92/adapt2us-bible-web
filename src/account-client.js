@@ -1,6 +1,14 @@
 // First-party account session. Credentials and bearer token remain in memory.
 const ROOT='/api/collections/users/', ACCOUNT='/api/adapt2us/account/';
 export function trustedOrigin(value){const u=new URL(value);if(u.username||u.password||u.search||u.hash||u.pathname!=='/'||!(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname)))throw Error('Use a trusted HTTPS server origin (loopback HTTP for development only).');return u.origin;}
+// Discover only a configured trusted origin or an account API on the app's own origin.
+export async function discoverAccountOrigin(configured,locationOrigin,session){
+ if(configured)return trustedOrigin(configured);
+ try{const origin=trustedOrigin(locationOrigin);const status=await session.availability(origin);
+  if(typeof status?.registrationEnabled==='boolean')return origin;
+ }catch{}
+ return null;
+}
 export function emailValue(value){const s=String(value).trim().toLowerCase();if(s.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s))throw Error('Enter a valid email address.');return s;}
 export function newPassword(value,confirmation){if(typeof value!=='string'||value.length<12||new TextEncoder().encode(value).length>72)throw Error('Use at least 12 characters, at most 72 UTF-8 bytes.');if(value!==confirmation)throw Error('Passwords do not match.');return value;}
 export function allowedShared(path,method){const p=path.split('?')[0];return ['GET','POST','DELETE'].includes(method)&&(/^\/api\/adapt2us\/(?:snapshot|studio-snapshot)$/.test(p)||p==='/api/adapt2us/church/messages'||p==='/api/adapt2us/church/rooms'&&method==='GET');}
