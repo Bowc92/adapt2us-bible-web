@@ -11,9 +11,7 @@ By ADAPT2US Ministries. Scripture: World English Bible (public domain, ebible.or
 
 ## Reading and accounts
 
-Use the [GitHub Pages edition](https://bowc92.github.io/adapt2us-bible-web/) for Scripture, study, and notes stored in your browser. Reading is available to guests.
-
-Hosted accounts use the separate ADAPT2US Bible server. To create an account or sign in, open the current Bible server address provided by ADAPT2US Ministries. The GitHub Pages address does not host the account service. Sign-in on the hosted server uses an email address and password.
+The hosted Bible requires an ADAPT2US Bible account. Use the current server address shared by ADAPT2US Ministries, then sign in with your email and password or choose **Create account**. GitHub Pages publishes a sign-in notice.
 
 ## Search update — 2026-12-06
 WEB all-word, exact phrase and wildcard search, testament filter, exact verse deep links, asynchronous search race protection, scoped cache and full 66-book precache. This public update intentionally uses the existing WEB corpus; the private full-study release has additional data not transferred to this repository yet. No private server code or personal data is published.
