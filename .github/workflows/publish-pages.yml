@@ -1,4 +1,4 @@
-name: Publish verified Bible to GitHub Pages
+name: Publish Bible sign-in notice to GitHub Pages
 on:
   push:
     branches: [main]
@@ -14,20 +14,25 @@ jobs:
   verify-and-package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm test
-      - run: npm run test:data
-      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.56.1
-      - run: npx playwright install chromium --with-deps
-      - run: npm run test:browser
-      - name: Package public runtime only
+      - name: Publish sign-in notice only
         run: |
           mkdir -p _site
-          cp index.html sw.js manifest.webmanifest RELEASE.json account-config.json .nojekyll _site/
-          cp -R assets src data ministries _site/
+          cat > _site/index.html <<'HTML'
+          <!doctype html>
+          <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>ADAPT2US Bible</title>
+          <main><h1>ADAPT2US Bible</h1><p>Sign in on the ADAPT2US Bible server. Use the current address shared by ADAPT2US Ministries.</p></main>
+          </html>
+          HTML
+          cat > _site/sw.js <<'JS'
+          self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+          self.addEventListener('activate', event => event.waitUntil((async () => {
+            const keys = await caches.keys();
+            await Promise.all(keys.filter(key => key.startsWith('adapt2us-bible-')).map(key => caches.delete(key)));
+            await self.clients.claim();
+            await self.registration.unregister();
+          })()));
+          JS
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
