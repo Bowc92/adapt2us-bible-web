@@ -1,5 +1,5 @@
 {
-  "release": "public-full-ui-r21-account-ai",
+  "release": "public-r23-shorts-preview",
   "canonicalSource": "e19a472e3739ce91456180214343c52911c92ea2",
   "webBooks": 66,
   "bsbBooks": 66,
@@ -12,5 +12,6 @@
   "sermonSummary": "Automatic transcript-backed offline takeaway and optional local Ollama summary; local model and device recording require verification.",
   "listening": "Whisper overlapping audio, bounded backlog, retries, memory recovery export, live browser partials and reconnect. Device accuracy unverified.",
   "readerAudio": "Recorded chapter player with explicit edition/source labels, grouped exact-text device speech, speed and voice controls. Playback unverified.",
-  "aiStatus": "Shared in-app study assistant for main navigation and workspace tools, using existing loopback study gateway; hosted and native inference not connected; runtime tests pending."
+  "aiStatus": "Shared in-app study assistant for main navigation and workspace tools, using existing loopback study gateway; hosted and native inference not connected; runtime tests pending.",
+  "shortsStatus": "Viewing-only public source candidate; 50-story index, four seed video links; full runtime and media acquisition unverified. Existing hosted sign-in boundary preserved."
 }
