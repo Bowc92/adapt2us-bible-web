@@ -1,10 +1,11 @@
 // Cache the full WEB corpus before activating a new release.
 const PREFIX = 'adapt2us-bible-';
-const VERSION = PREFIX + 'public-full-ui-r21-account-ai';
+const VERSION = PREFIX + 'public-r23-shorts-preview';
 const INTERLINEAR_PACK=PREFIX+'interlinear-5de0a47f';
 const PACK_ROOT='data/study/interlinear/';
 const PACK_MARKER=new URL(PACK_ROOT+'__offline_complete__',self.registration.scope).href;
 const SHELL = [
+  './assets/shorts.html','./src/shorts.css','./src/shorts.js','./src/shorts-model.js','./src/shorts-storage.js','./data/shorts/stories.json',
   './', './index.html', './ministries/index.html', './manifest.webmanifest', './assets/icon.svg',
   './assets/icon-180.png', './assets/icon-192.png', './assets/icon-512.png',
   './assets/apple-touch-icon.png', './src/styles.css','./src/release-check.js','./src/workspace-ui.js','./src/account-client.js','./src/account-ui.js','./src/ai-assistant.js', './src/app.js','./src/context-study.js','./src/library-hub.js','./src/workspace.js','./src/journal-sections.js','./src/journal-marks.js','./src/reader-ink.js','./src/ink-engine.js','./src/reader-ink-model.js',
@@ -49,6 +50,7 @@ self.addEventListener('fetch', event => {
   const {request} = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   if (!request.url.startsWith(self.registration.scope)) return;
+  if(request.headers.has('Range')||/\/data\/shorts\/(?:[^/]+\.mp4|catalog\.json)$/.test(new URL(request.url).pathname))return;
   if(request.headers.has('Authorization')||request.cache==='no-store'||new URL(request.url).pathname.includes('/api/')) return;
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);
@@ -60,7 +62,7 @@ self.addEventListener('fetch', event => {
       if (response.ok) await cache.put(request, response.clone()).catch(() => {});
       return response;
     } catch (error) {
-      const fallback = await cache.match(/\/ministries\/(?:index\.html)?$/.test(new URL(request.url).pathname)?'./ministries/index.html':new URL(request.url).pathname.endsWith('/assets/word-study.html')?'./assets/word-study.html':new URL(request.url).pathname.endsWith('/assets/studio.html')?'./assets/studio.html':new URL(request.url).pathname.endsWith('/assets/sermon.html')?'./assets/sermon.html':'./index.html');
+      const fallback = await cache.match(new URL(request.url).pathname.endsWith('/assets/shorts.html')?'./assets/shorts.html':/\/ministries\/(?:index\.html)?$/.test(new URL(request.url).pathname)?'./ministries/index.html':new URL(request.url).pathname.endsWith('/assets/word-study.html')?'./assets/word-study.html':new URL(request.url).pathname.endsWith('/assets/studio.html')?'./assets/studio.html':new URL(request.url).pathname.endsWith('/assets/sermon.html')?'./assets/sermon.html':'./index.html');
       if (request.mode === 'navigate' && fallback) return fallback;
       throw error;
     }
