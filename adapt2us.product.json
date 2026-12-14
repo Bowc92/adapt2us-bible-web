@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "frameworkVersion": "1.0",
+  "productId": "bible",
+  "displayName": "ADAPT2US Bible",
+  "distribution": "individual-product",
+  "role": "product-distribution",
+  "canonicalHost": null,
+  "integrationStatus": "contract-only",
+  "standaloneRequired": true
+}
