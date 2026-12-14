@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "repository": "Bowc92/adapt2us-bible-web",
+  "productId": "bible",
+  "scope": "historical-routing-only; preserve existing source and architecture",
+  "primaryRecords": [],
+  "relatedRecords": [],
+  "aliasGroups": [],
+  "architecture": {
+    "path": "docs/history/CONSOLIDATED_ARCHITECTURE.md",
+    "baselineBlobSha": "094807a6cf6e7a2cfeac8bc5f2e316116d9fa976"
+  },
+  "rule": "Historical names are discovery keys, not separate products or proof of migrated code. Keep original branches, source, licenses and existing behavior. Do not change runtime or publish private archives based on this index."
+}
