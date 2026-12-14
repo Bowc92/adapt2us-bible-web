@@ -1,11 +1,15 @@
 {
   "schemaVersion": 1,
-  "frameworkVersion": "1.0",
+  "frameworkVersion": "1.1",
   "productId": "bible",
   "displayName": "ADAPT2US Bible",
   "distribution": "individual-product",
   "role": "product-distribution",
-  "canonicalHost": null,
+  "canonicalHost": "bible.adapt2us.com",
   "integrationStatus": "contract-only",
-  "standaloneRequired": true
+  "standaloneRequired": true,
+  "domainStatus": "owner-confirmed-target",
+  "accessModel": "verified-account-and-paid-entitlement",
+  "accountFramework": "adapt2us-identity-v1",
+  "billingFramework": "adapt2us-entitlements-v1"
 }
