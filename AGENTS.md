@@ -7,3 +7,7 @@ For all future changes preserve standalone operation where required, stable vers
 
 ### Repository-specific scope
 Public Bible distribution repository. Preserve public distribution, offline and corpus behavior, existing account flow and license notices; no private code or user data in this repository. Integration is optional and does not require a workspace subscription.
+
+## Unified commercial framework v1.1 — current directive
+The product descriptor's frameworkVersion, canonicalHost, domainStatus, accessModel, accountFramework and billingFramework govern the target architecture. All new hosted releases require verified account and active paid product/bundle entitlement, or a separately verified administrator-managed internal exemption. Use shared OIDC identity, server-side product-scoped entitlements, independent subscriptions, consistent branded account/onboarding/billing screens and tenant/product-owned data. A common identity does not grant cross-product access. Keep standalone operation and master workspace integration compatible; preserve existing licenses, free/offline commitments and data until an approved migration. No DNS changes or paid commitments based on proposed hosts. All existing security and product-specific constraints remain. Do not claim runtime compatibility from metadata alone.
+Owner-confirmed target is bible.adapt2us.com. Hosted commercial account entitlement does not alter Scripture licenses or revoke existing offline access before a reviewed migration.
