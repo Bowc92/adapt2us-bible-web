@@ -14,3 +14,7 @@ Owner-confirmed target is bible.adapt2us.com. Hosted commercial account entitlem
 
 ## Owner command: sync my repos
 When the owner says `sync my repos`, `sync ADAPT2US` or `sync all repos`, follow the latest authorized Bowc92/adapt2us-platform `docs/SYNC_MY_REPOS.md` and `sync/manifest.json`. Start from the central platform repository, run its sync planner and reviewed build runner, then reconcile pending branches, implement missing product integrations, regenerate the public website catalog, test and release only after verified deployment gates. Preserve local changes and existing functionality; no force-push, private-source disclosure or additional spend. If the platform repository is inaccessible, report the blocker rather than improvise. Do not treat a descriptor or successful clone as a working deployment.
+
+## Consolidated ownership and recovery directive — 2026-12-13
+Reviewed Bible web distribution, not a second canonical Bible runtime. Preserve public Scripture rights and offline behavior; do not publish private code, secrets or user data.
+Follow the ADAPT2US framework v1.1 master ownership map when authorized access exists. Preserve original source and evidence; historical concepts are not authorization to duplicate another product. Integrate through versioned, tenant-scoped interfaces. Audit current worktrees, branches, tests and licenses before merging; do not delete unrecovered work. No claim of deployed interoperability from documentation.
