@@ -1,3 +1,4 @@
+import './sermon-page.js';
 import {restartDelay,finalSpeechResults} from './speech-quality.js';
 import {extractSermonSummary,validateSermonSummary} from './sermon-summary.js';
 import {parentAccount} from './account-client.js';
