@@ -1724,7 +1724,7 @@ function renderAbout() {
 
 document.addEventListener('click', ev => {
   const routeLink = ev.target.closest('[data-route]');
-  if (routeLink) location.hash = routeLink.dataset.route;
+  if (routeLink && routeLink !== document.body) location.hash = routeLink.dataset.route;
 });
 
 // first paint, once every module-level binding above exists
