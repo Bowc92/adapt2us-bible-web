@@ -1724,7 +1724,8 @@ function renderAbout() {
 
 document.addEventListener('click', ev => {
   const routeLink = ev.target.closest('[data-route]');
-  if (routeLink) location.hash = routeLink.dataset.route;
+  // data-route on the body is used for styling, never for navigation.
+  if (routeLink && routeLink !== document.body) location.hash = routeLink.dataset.route;
 });
 
 // first paint, once every module-level binding above exists
